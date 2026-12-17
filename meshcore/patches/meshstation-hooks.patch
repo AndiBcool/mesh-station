@@ -1,0 +1,108 @@
+diff --git a/examples/simple_room_server/MyMesh.h b/examples/simple_room_server/MyMesh.h
+index 9fe40853..333a8d7f 100644
+--- a/examples/simple_room_server/MyMesh.h
++++ b/examples/simple_room_server/MyMesh.h
+@@ -236,4 +236,14 @@ public:
+   void clearStats() override;
+   void handleCommand(uint32_t sender_timestamp, char* command, char* reply);
+   void loop();
++
++  // Mesh-Station: Lesezugriff fuer Display und Webseite
++  int msPostCapacity() const { return MAX_UNSYNCED_POSTS; }
++  const PostInfo& msPostAt(int age) const {   // age 0 = neuester Beitrag
++    return posts[(next_post_idx + MAX_UNSYNCED_POSTS - 1 - (age % MAX_UNSYNCED_POSTS)) % MAX_UNSYNCED_POSTS];
++  }
++  uint16_t msNumPosted() const { return _num_posted; }
++  uint16_t msNumPushes() const { return _num_post_pushes; }
++  ClientACL& msAcl() { return acl; }
++  bool msIsSelf(const mesh::Identity& id) const { return id.matches(self_id); }
+ };
+diff --git a/examples/simple_room_server/main.cpp b/examples/simple_room_server/main.cpp
+index dad05bba..01ea34e0 100644
+--- a/examples/simple_room_server/main.cpp
++++ b/examples/simple_room_server/main.cpp
+@@ -12,6 +12,10 @@ StdRNG fast_rng;
+ SimpleMeshTables tables;
+ MyMesh the_mesh(board, radio_driver, *new ArduinoMillis(), fast_rng, rtc_clock, tables);
+ 
++#ifdef MESHSTATION_WEB
++  #include "MeshStation.h"   // Mesh-Station: WLAN, Webseite, Display-Seiten (variants/esp32s3_devkitc_m5cap1262)
++#endif
++
+ void halt() {
+   while (1) ;
+ }
+@@ -96,6 +100,9 @@ void setup() {
+ #endif
+ 
+   board.onBootComplete();
++#ifdef MESHSTATION_WEB
++  meshstationBegin();
++#endif
+ }
+ 
+ void loop() {
+@@ -158,6 +165,9 @@ void loop() {
+ #endif
+   rtc_clock.tick();
+   board.loop();
++#ifdef MESHSTATION_WEB
++  meshstationLoop();
++#endif
+ #ifdef HAS_EXTERNAL_WATCHDOG
+   external_watchdog.loop();
+ #endif
+diff --git a/src/helpers/ui/server/UITask.cpp b/src/helpers/ui/server/UITask.cpp
+index b6a08270..c28abe2c 100644
+--- a/src/helpers/ui/server/UITask.cpp
++++ b/src/helpers/ui/server/UITask.cpp
+@@ -7,9 +7,21 @@
+ #define USER_BTN_PRESSED LOW
+ #endif
+ 
++#ifndef AUTO_OFF_MILLIS
+ #define AUTO_OFF_MILLIS      20000  // 20 seconds
++#endif
++// AUTO_OFF_MILLIS=0: Display bleibt immer an (Mesh-Station)
++#if AUTO_OFF_MILLIS == 0
++  #define NEXT_AUTO_OFF()  (0xFFFFFFFFUL)
++#else
++  #define NEXT_AUTO_OFF()  (millis() + AUTO_OFF_MILLIS)
++#endif
+ #define BOOT_SCREEN_MILLIS   4000   // 4 seconds
+ 
++#ifdef MESHSTATION_WEB
++bool meshstationRender(DisplayDriver* d);   // Mesh-Station: eigene Infoseiten (MeshStation.h)
++#endif
++
+ #define POWEROFF_DELAY 3000
+ 
+ // 'meshcore', 128x13px
+@@ -31,7 +43,7 @@ static const uint8_t meshcore_logo [] PROGMEM = {
+ 
+ void UITask::begin(NodePrefs* node_prefs, const char* build_date, const char* firmware_version, const char* role_lbl) {
+   _prevBtnState = HIGH;
+-  _auto_off = millis() + AUTO_OFF_MILLIS;
++  _auto_off = NEXT_AUTO_OFF();
+   _started_at = millis();
+   _node_prefs = node_prefs;
+   _display->turnOn();
+@@ -93,6 +105,9 @@ long UITask::renderCurrScreen() {
+     _display->setCursor((_display->width() - poffWidth) / 2, 48);
+     _display->drawTextCentered(_display->width()/2, 48, poweroff_string);
+   } else {
++#ifdef MESHSTATION_WEB
++    if (meshstationRender(_display)) return 1000;
++#endif
+     _display->setCursor(0, 0);
+     _display->setTextSize(1);
+     _display->setColor(UIColor::primary_txt);
+@@ -120,7 +135,7 @@ void UITask::loop() {
+     } else {
+       _display->turnOn();
+     }
+-    _auto_off = millis() + AUTO_OFF_MILLIS;   // extend auto-off timer
++    _auto_off = NEXT_AUTO_OFF();   // extend auto-off timer
+   } else if (ev == BUTTON_EVENT_LONG_PRESS) {
+       _display->turnOn();
+       Serial.println("Powering Off");

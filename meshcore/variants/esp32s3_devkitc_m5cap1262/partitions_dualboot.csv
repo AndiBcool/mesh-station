@@ -1,0 +1,11 @@
+# Dual-Boot 16 MB: app0 = Meshtastic, app1 = MeshCore
+# mcfs steht VOR spiffs: MeshCore (SPIFFS.begin ohne Label) nimmt die erste spiffs-Partition,
+# Meshtastic (LittleFS, Label "spiffs") nimmt seine eigene. So formatiert keiner die Daten des anderen.
+# Name,     Type, SubType,  Offset,   Size
+nvs,        data, nvs,      0x9000,   0x5000
+otadata,    data, ota,      0xe000,   0x2000
+app0,       app,  ota_0,    0x10000,  0x600000
+app1,       app,  ota_1,    0x610000, 0x600000
+mcfs,       data, spiffs,   0xc10000, 0x100000
+spiffs,     data, spiffs,   0xd10000, 0x2e0000
+coredump,   data, coredump, 0xff0000, 0x10000

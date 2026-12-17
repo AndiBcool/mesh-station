@@ -1,0 +1,15 @@
+# Nur die eigenen Projektdateien versionieren (Whitelist).
+# Die Firmware-Quellen (firmware/, MeshCore-firmware/) sind Klone der Originale plus unsere Patches.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/flash-dualboot.ps1
+!/wlan-einrichten.ps1
+!/meshtastic/
+!/meshcore/
+!/shared/
+!/webui/
+
+# Logs koennen WLAN-Namen u. Ae. enthalten
+*.log

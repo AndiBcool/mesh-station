@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh-Station</title>
+<style>
+:root{--bg:#0f1419;--panel:#171e26;--line:#263241;--txt:#e6edf3;--dim:#8b98a8;--acc:#4fb3ff;--ok:#3ecf8e;--warn:#f5a524;--bad:#f06464;--me:#1f3b57}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
+.dot.on{background:var(--ok)}
+.sub{color:var(--dim);font-size:13px}
+nav{display:flex;gap:4px;margin-left:auto}
+nav button{background:none;border:1px solid transparent;color:var(--dim);padding:6px 12px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.act{color:var(--txt);border-color:var(--line);background:var(--bg)}
+main{padding:16px;max-width:1100px;margin:0 auto}
+.hidden{display:none!important}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.card .k{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.card .v{font-size:20px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.card .n{color:var(--dim);font-size:12px}
+.chat{display:grid;grid-template-columns:240px 1fr;gap:12px;height:calc(100vh - 120px);min-height:420px}
+@media(max-width:720px){.chat{grid-template-columns:1fr;height:auto}.convs{max-height:180px}}
+.convs{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:auto}
+.conv{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.conv:hover{background:#1c2530}.conv.act{background:var(--me)}
+.conv .t{font-weight:600}.conv .p{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{background:var(--acc);color:#001;border-radius:9px;padding:0 6px;font-size:11px;font-weight:700;margin-left:6px}
+.thread{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:0}
+.msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:300px}
+.msg{max-width:78%;background:#1c2530;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.msg.me{align-self:flex-end;background:var(--me)}
+.msg .h{font-size:12px;color:var(--dim);margin-bottom:2px}
+.msg .h b{color:var(--acc);font-weight:600}
+.msg .b{white-space:pre-wrap;word-wrap:break-word}
+.msg .f{font-size:11px;color:var(--dim);margin-top:3px}
+.send{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+.send input{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:8px 10px;font:inherit}
+button.pri{background:var(--acc);color:#001;border:0;border-radius:6px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.pri:disabled{opacity:.5;cursor:default}
+button.sec{background:none;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--dim);font-weight:500;font-size:12px;text-transform:uppercase;cursor:pointer;user-select:none}
+tr:last-child td{border-bottom:0}
+td .ln{color:var(--dim);font-size:12px}
+.empty{color:var(--dim);padding:24px;text-align:center}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:16px}
+.kv div:nth-child(odd){color:var(--dim)}
+h2{font-size:15px;margin:20px 0 8px;color:var(--dim);font-weight:500}
+.note{color:var(--dim);font-size:13px}
+a{color:var(--acc)}
+tr.nrow{cursor:pointer}tr.nrow:hover td{background:#1c2530}
+tr.det td{background:var(--bg);padding:10px 14px}
+.dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 18px;font-size:13px}
+.dg span{color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot" title="Verbindung"></span>
+  <div>
+    <h1 id="title">Mesh-Station</h1>
+    <div class="sub" id="subtitle">verbinde …</div>
+  </div>
+  <nav>
+    <button data-tab="msg" class="act">Nachrichten</button>
+    <button data-tab="nodes">Knoten</button>
+    <button data-tab="station">Station</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-msg">
+    <div class="chat">
+      <div class="convs" id="convs"></div>
+      <div class="thread">
+        <div class="msgs" id="msgs"></div>
+        <form class="send" id="sendform">
+          <input id="text" maxlength="200" placeholder="Nachricht …" autocomplete="off">
+          <button class="pri" id="sendbtn">Senden</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-nodes" class="hidden">
+    <div class="cards" id="nodecards"></div>
+    <p class="note">Zeile anklicken für Details. Die Liste wird alle 2 Minuten von der Station neu geladen.</p>
+    <table>
+      <thead><tr>
+        <th data-sort="name">Name</th><th data-sort="role">Rolle</th><th data-sort="heard">Zuletzt</th>
+        <th data-sort="snr">SNR</th><th data-sort="hops">Hops</th><th data-sort="dist">Entfernung</th><th data-sort="bat">Akku</th><th></th>
+      </tr></thead>
+      <tbody id="nodelist"></tbody>
+    </table>
+  </section>
+
+  <section id="tab-station" class="hidden">
+    <div class="cards" id="statcards"></div>
+    <h2>Funkverkehr seit Neustart</h2>
+    <div class="cards" id="meshcards"></div>
+    <h2>Store &amp; Forward</h2>
+    <div class="cards" id="sfcards"></div>
+    <h2>Gerät</h2>
+    <div class="kv" id="devinfo"></div>
+    <h2>Funk-Auslastung (letzte Stunden)</h2>
+    <div class="kv" id="airinfo"></div>
+    <h2>Aktionen</h2>
+    <p><button class="sec" id="restartbtn">Station neu starten</button>
+       <button class="sec" id="dualbootbtn">Auf MeshCore umschalten</button></p>
+    <p class="sub">Unter MeshCore ist die Station unter derselben Adresse mit einer eigenen MeshCore-Seite erreichbar,
+       dort gibt es den Knopf „Zurück zu Meshtastic“. Alternativ in der MeshCore-App als Admin den Befehl <code>dualboot</code> senden.</p>
+    <h2>MeshCore aktualisieren (per WLAN)</h2>
+    <p class="sub" id="fwinfo">…</p>
+    <form id="otaform" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <input type="file" id="otafile" accept=".bin" style="flex:1 1 260px">
+      <label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="otaswitch"> danach zu MeshCore wechseln</label>
+      <button id="otabtn">Hochladen</button>
+    </form>
+    <progress id="otaprog" max="100" value="0" style="width:100%;display:none;margin-top:8px"></progress>
+    <p class="sub" id="otamsg"></p>
+    <p class="sub">Datei: <code>MeshCore-firmware/.pio/build/DevKitC_Cap1262_room_server/firmware.bin</code>.
+       Meshtastic selbst aktualisierst du von der MeshCore-Seite aus: erst hier MeshCore, dann umschalten, dort Meshtastic.</p>
+    <p class="note">Nachrichten auf dieser Seite werden im Browser gespeichert. Die Station selbst hält als
+      Store-&amp;-Forward-Server zusätzlich Textnachrichten im PSRAM vor und liefert sie an Geräte nach,
+      die eine Weile außer Reichweite waren. Nur ein Browser-Tab gleichzeitig verbinden: mehrere teilen sich
+      dieselbe Schnittstelle und nehmen sich gegenseitig Pakete weg.</p>
+  </section>
+</main>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- Verbindung
+const qs = new URLSearchParams(location.search);
+const BASE = qs.get('host') ? 'http://' + qs.get('host') : '';
+const BCAST = 0xFFFFFFFF;
+const ROLES = ['Client','Client stumm','Router','Router-Client','Repeater','Tracker','Sensor','TAK','Client versteckt',
+  'Lost & Found','TAK-Tracker','Router (spät)','Client-Basis'];
+const ERR = {0:'OK',1:'keine Route',2:'NAK',3:'Timeout',5:'max. Wiederholungen',6:'kein Kanal',7:'zu groß',
+  8:'keine Antwort',9:'Sendezeit-Limit',34:'Verschlüsselung fehlgeschlagen',35:'Schlüssel unbekannt',38:'Rate-Limit'};
+
+const HW={1:"TLORA_V2",2:"TLORA_V1",3:"TLORA_V2_1_1P6",4:"TBEAM",5:"HELTEC_V2_0",6:"TBEAM_V0P7",7:"T_ECHO",8:"TLORA_V1_1P3",9:"RAK4631",10:"HELTEC_V2_1",11:"HELTEC_V1",12:"LILYGO_TBEAM_S3_CORE",13:"RAK11200",14:"NANO_G1",15:"TLORA_V2_1_1P8",16:"TLORA_T3_S3",17:"NANO_G1_EXPLORER",18:"NANO_G2_ULTRA",19:"LORA_TYPE",20:"WIPHONE",21:"WIO_WM1110",22:"RAK2560",23:"HELTEC_HRU_3601",24:"HELTEC_WIRELESS_BRIDGE",25:"STATION_G1",26:"RAK11310",27:"MAKERFABS_TRACKER",28:"MAKERFABS_RESERVED",29:"CANARYONE",30:"RP2040_LORA",31:"STATION_G2",32:"LORA_RELAY_V1",33:"T_ECHO_PLUS",34:"PPR",35:"GENIEBLOCKS",36:"NRF52_UNKNOWN",37:"PORTDUINO",38:"ANDROID_SIM",39:"DIY_V1",40:"NRF52840_PCA10059",41:"DR_DEV",42:"M5STACK",43:"HELTEC_V3",44:"HELTEC_WSL_V3",45:"BETAFPV_2400_TX",46:"BETAFPV_900_NANO_TX",47:"RPI_PICO",48:"HELTEC_WIRELESS_TRACKER",49:"HELTEC_WIRELESS_PAPER",50:"T_DECK",51:"T_WATCH_S3",52:"PICOMPUTER_S3",53:"HELTEC_HT62",54:"EBYTE_ESP32_S3",55:"ESP32_S3_PICO",56:"CHATTER_2",57:"HELTEC_WIRELESS_PAPER_V1_0",58:"HELTEC_WIRELESS_TRACKER_V1_0",59:"UNPHONE",60:"TD_LORAC",61:"CDEBYTE_EORA_S3",62:"TWC_MESH_V4",63:"NRF52_PROMICRO_DIY",64:"RADIOMASTER_900_BANDIT_NANO",65:"HELTEC_CAPSULE_SENSOR_V3",66:"HELTEC_VISION_MASTER_T190",67:"HELTEC_VISION_MASTER_E213",68:"HELTEC_VISION_MASTER_E290",69:"HELTEC_MESH_NODE_T114",70:"SENSECAP_INDICATOR",71:"TRACKER_T1000_E",72:"RAK3172",73:"WIO_E5",74:"RADIOMASTER_900_BANDIT",75:"ME25LS01_4Y10TD",76:"RP2040_FEATHER_RFM95",77:"M5STACK_COREBASIC",78:"M5STACK_CORE2",79:"RPI_PICO2",80:"M5STACK_CORES3",81:"SEEED_XIAO_S3",82:"MS24SF1",83:"TLORA_C6",84:"WISMESH_TAP",85:"ROUTASTIC",86:"MESH_TAB",87:"MESHLINK",88:"XIAO_NRF52_KIT",89:"THINKNODE_M1",90:"THINKNODE_M2",91:"T_ETH_ELITE",92:"HELTEC_SENSOR_HUB",93:"MUZI_BASE",94:"HELTEC_MESH_POCKET",95:"SEEED_SOLAR_NODE",96:"NOMADSTAR_METEOR_PRO",97:"CROWPANEL",98:"LINK_32",99:"SEEED_WIO_TRACKER_L1",100:"SEEED_WIO_TRACKER_L1_EINK",101:"MUZI_R1_NEO",102:"T_DECK_PRO",103:"T_LORA_PAGER",104:"M5STACK_RESERVED",105:"WISMESH_TAG",106:"RAK3312",107:"THINKNODE_M5",108:"HELTEC_MESH_SOLAR",109:"T_ECHO_LITE",110:"HELTEC_V4",111:"M5STACK_C6L",112:"M5STACK_CARDPUTER_ADV",113:"HELTEC_WIRELESS_TRACKER_V2",114:"T_WATCH_ULTRA",115:"THINKNODE_M3",116:"WISMESH_TAP_V2",117:"RAK3401",118:"RAK6421",119:"THINKNODE_M4",120:"THINKNODE_M6",121:"MESHSTICK_1262",122:"TBEAM_1_WATT",123:"T5_S3_EPAPER_PRO",124:"TBEAM_BPF",125:"MINI_EPAPER_S3",126:"TDISPLAY_S3_PRO",127:"HELTEC_MESH_NODE_T096",128:"MESH_TRACKER_X1",129:"THINKNODE_M7",130:"THINKNODE_M8",131:"THINKNODE_M9",132:"HELTEC_V4_R8",133:"HELTEC_MESH_NODE_T1",134:"STATION_G3",135:"T_IMPULSE_PLUS",136:"T_ECHO_CARD",137:"SEEED_WIO_TRACKER_L2",138:"CROWPANEL_P4",139:"HELTEC_MESH_TOWER_V2",140:"MESHNOLOGY_W10",141:"HELTEC_RC32",142:"HELTEC_RC52",143:"HELTEC_RCC6",144:"SEEED_WIO_TRACKER_L1_PRO_1W",145:"MESHNOLOGY_W12",146:"MESHPAGER_X2",147:"T_CONNECT_PRO",148:"AXIOMETA_GENESIS_MINI",149:"MAKERFABS_NOMAD_TERMINAL",150:"THINKNODE_MX",151:"NODARA",152:"HELTEC_MESH_POCKET_V2",153:"MESHNOLOGY_W15",154:"M5STACK_SOLAR_NODE",254:"VIRTUAL_NODE",255:"PRIVATE_HW"};
+const hwName = h => h == null ? '–' : (HW[h] || ('#' + h)).replace(/_/g, ' ');
+function distKm(a, b) {
+  if (a?.lat == null || b?.lat == null) return null;
+  const r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lon - a.lon) * r;
+  const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+}
+const kmStr = d => d == null ? '–' : d < 1 ? Math.round(d * 1000) + ' m' : d.toFixed(d < 10 ? 1 : 0) + ' km';
+
+// ---------------------------------------------------------------- Protobuf (minimal)
+function rdVar(b, i) {
+  let r = 0n, s = 0n, c;
+  do { c = b[i++]; r |= BigInt(c & 0x7f) << s; s += 7n; } while (c & 0x80);
+  return [r, i];
+}
+function decode(b) {
+  const f = {}; let i = 0;
+  while (i < b.length) {
+    let k; [k, i] = rdVar(b, i);
+    const n = Number(k >> 3n), w = Number(k & 7n); let v;
+    if (w === 0) [v, i] = rdVar(b, i);
+    else if (w === 1) { v = b.subarray(i, i + 8); i += 8; }
+    else if (w === 2) { let l; [l, i] = rdVar(b, i); l = Number(l); v = b.subarray(i, i + l); i += l; }
+    else if (w === 5) { v = b.subarray(i, i + 4); i += 4; }
+    else break;
+    (f[n] ||= []).push(v);
+  }
+  return f;
+}
+const dv = v => new DataView(v.buffer, v.byteOffset, v.byteLength);
+const P = {
+  u: (f, n) => f[n] ? Number(BigInt.asUintN(32, f[n][0])) : undefined,
+  i: (f, n) => f[n] ? Number(BigInt.asIntN(32, f[n][0])) : undefined,
+  b: (f, n) => f[n] ? f[n][0] !== 0n : false,
+  fx: (f, n) => f[n] ? dv(f[n][0]).getUint32(0, true) : undefined,
+  sfx: (f, n) => f[n] ? dv(f[n][0]).getInt32(0, true) : undefined,
+  fl: (f, n) => f[n] ? dv(f[n][0]).getFloat32(0, true) : undefined,
+  s: (f, n) => f[n] ? new TextDecoder().decode(f[n][0]) : '',
+  m: (f, n) => f[n] ? decode(f[n][0]) : null,
+  raw: (f, n) => f[n] ? f[n][0] : null,
+};
+function wrVar(a, v) { v = BigInt.asUintN(64, BigInt(v)); while (v > 127n) { a.push(Number(v & 127n) | 128); v >>= 7n; } a.push(Number(v)); }
+const E = {
+  var: (a, n, v) => { wrVar(a, n << 3); wrVar(a, v); },
+  fx: (a, n, v) => { wrVar(a, (n << 3) | 5); a.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255); },
+  bytes: (a, n, bytes) => { wrVar(a, (n << 3) | 2); wrVar(a, bytes.length); for (const x of bytes) a.push(x); },
+};
+
+// ---------------------------------------------------------------- Zustand
+const S = {
+  myNum: null, fw: '', nodes: new Map(), channels: [], configured: false, online: false,
+  msgs: JSON.parse(localStorage.getItem('ms_msgs') || '[]'),
+  conv: 'ch:0', unread: JSON.parse(localStorage.getItem('ms_unread') || '{}'),
+  report: null, sort: 'heard',
+};
+const saveMsgs = () => {
+  if (S.msgs.length > 800) S.msgs = S.msgs.slice(-800);
+  localStorage.setItem('ms_msgs', JSON.stringify(S.msgs));
+  localStorage.setItem('ms_unread', JSON.stringify(S.unread));
+};
+const node = num => { if (!S.nodes.has(num)) S.nodes.set(num, { num }); return S.nodes.get(num); };
+const hex = n => '!' + (n >>> 0).toString(16).padStart(8, '0');
+const nm = num => { const n = S.nodes.get(num); return n?.long || n?.short || hex(num); };
+const chName = i => { const c = S.channels[i]; return c ? (c.name || (i === 0 ? 'Primärkanal' : 'Kanal ' + i)) : 'Kanal ' + i; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function ago(t) {
+  if (!t) return '–';
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 60) return 'jetzt';
+  if (s < 3600) return Math.floor(s / 60) + ' min';
+  if (s < 86400) return Math.floor(s / 3600) + ' h';
+  return Math.floor(s / 86400) + ' d';
+}
+const tstr = t => new Date(t * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+function dur(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+
+// ---------------------------------------------------------------- Auswertung
+function onUser(n, u) {
+  n.id = P.s(u, 1); n.long = P.s(u, 2); n.short = P.s(u, 3);
+  n.hw = P.u(u, 5); n.role = P.u(u, 7) || 0; if (u[8]) n.pkey = true; if (u[6]) n.licensed = P.b(u, 6);
+}
+function onPos(n, p) {
+  const la = P.sfx(p, 1), lo = P.sfx(p, 2);
+  if (la && lo) { n.lat = la / 1e7; n.lon = lo / 1e7; }
+  if (p[19]) n.sats = P.u(p, 19);
+  if (p[3]) n.alt = P.i(p, 3);
+  if (p[4]) n.postime = P.fx(p, 4);
+}
+function onMetrics(n, d) {
+  if (d[1]) n.bat = P.u(d, 1);
+  if (d[2]) n.volt = P.fl(d, 2);
+  if (d[3]) n.chutil = P.fl(d, 3);
+  if (d[4]) n.airtx = P.fl(d, 4);
+  if (d[5]) n.uptime = P.u(d, 5);
+}
+function onNodeInfo(f) {
+  const n = node(P.u(f, 1));
+  const u = P.m(f, 2); if (u) onUser(n, u);
+  const p = P.m(f, 3); if (p) onPos(n, p);
+  if (f[4]) n.snr = P.fl(f, 4);
+  if (f[5]) n.heard = P.fx(f, 5);
+  const d = P.m(f, 6); if (d) onMetrics(n, d);
+  if (f[9]) n.hops = P.u(f, 9);
+  n.fav = P.b(f, 10);
+  if (f[8]) n.mqtt = P.b(f, 8);
+}
+function onPacket(p) {
+  const from = P.fx(p, 1), to = P.fx(p, 2), ch = P.u(p, 3) || 0;
+  const d = P.m(p, 4); if (!d) return;            // verschluesselt, nicht fuer uns
+  const port = P.u(d, 1) || 0, pay = P.raw(d, 2) || new Uint8Array();
+  const n = node(from);
+  const rx = P.fx(p, 7);
+  if (from !== S.myNum) {
+    n.heard = rx || Math.floor(Date.now() / 1000);
+    if (p[8]) n.snr = P.fl(p, 8);
+    if (p[12]) n.rssi = P.i(p, 12);
+    if (p[15]) n.hops = P.u(p, 15) - (P.u(p, 9) || 0);
+  }
+  if (port === 1) {                                // Text
+    const id = P.fx(p, 6);
+    if (S.msgs.some(m => m.id === id && m.from === from)) return;
+    const conv = to === BCAST ? 'ch:' + ch : 'dm:' + (from === S.myNum ? to : from);
+    S.msgs.push({ id, from, to, ch, conv, text: new TextDecoder().decode(pay), t: rx || Math.floor(Date.now() / 1000),
+      snr: p[8] ? P.fl(p, 8) : null, rssi: p[12] ? P.i(p, 12) : null,
+      hops: p[15] ? P.u(p, 15) - (P.u(p, 9) || 0) : null });
+    if (conv !== S.conv || document.hidden) S.unread[conv] = (S.unread[conv] || 0) + 1;
+    saveMsgs(); renderConvs(); renderMsgs();
+  } else if (port === 4) { onUser(n, decode(pay)); }
+  else if (port === 3) { onPos(n, decode(pay)); }
+  else if (port === 67) { const t = decode(pay); const dm = P.m(t, 2); if (dm) onMetrics(n, dm); }
+  else if (port === 5) {                           // Routing: Bestaetigung fuer eigene Nachrichten
+    const req = P.fx(d, 6), r = decode(pay), err = P.u(r, 3) || 0;
+    const m = S.msgs.find(x => x.id === req && x.from === S.myNum);
+    if (m) { m.status = err === 0 ? (from === m.to ? 'zugestellt' : 'weitergeleitet') : 'Fehler: ' + (ERR[err] || err); saveMsgs(); renderMsgs(); }
+  }
+  scheduleNodes();
+}
+function onFromRadio(b) {
+  const f = decode(b);
+  if (f[3]) { const mi = decode(f[3][0]); S.myNum = P.u(mi, 1); }
+  if (f[4]) onNodeInfo(decode(f[4][0]));
+  if (f[10]) { const c = decode(f[10][0]); const st = P.m(c, 2) || {}; S.channels[P.i(c, 1) || 0] = { name: P.s(st, 3), role: P.u(c, 3) || 0 }; renderConvs(); }
+  if (f[13]) { S.fw = P.s(decode(f[13][0]), 1); }
+  if (f[7]) { S.configured = true; renderAll(); }
+  if (f[8]) { S.configured = false; wantConfig(); }
+  if (f[2]) onPacket(decode(f[2][0]));
+}
+
+// ---------------------------------------------------------------- Transport
+async function toRadio(bytes) {
+  const r = await fetch(BASE + '/api/v1/toradio', { method: 'PUT', headers: { 'Content-Type': 'application/x-protobuf' }, body: new Uint8Array(bytes) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+function wantConfig() { const a = []; E.var(a, 3, (Math.random() * 0xffffffff) >>> 0); return toRadio(a).catch(() => {}); }
+let pumping = false;
+async function pump() {
+  if (pumping) return; pumping = true;
+  try {
+    for (let k = 0; k < 200; k++) {
+      const r = await fetch(BASE + '/api/v1/fromradio?all=false', { cache: 'no-store' });
+      const b = new Uint8Array(await r.arrayBuffer());
+      setOnline(true);
+      if (!b.length) break;
+      try { onFromRadio(b); } catch (e) { console.warn('Paket nicht lesbar', e); }
+    }
+  } catch (e) { setOnline(false); }
+  pumping = false;
+}
+function setOnline(on) {
+  if (S.online === on) return; S.online = on;
+  document.getElementById('dot').classList.toggle('on', on);
+  if (on && !S.configured) wantConfig();
+  renderHeader();
+}
+async function loadReport() {
+  try { const r = await fetch(BASE + '/json/report', { cache: 'no-store' }); S.report = (await r.json()).data; renderStation(); renderHeader(); } catch (e) {}
+}
+async function sendText(text) {
+  const [kind, val] = S.conv.split(':'); const v = Number(val);
+  const to = kind === 'ch' ? BCAST : v, ch = kind === 'ch' ? v : 0;
+  const id = (Math.random() * 0xffffffff) >>> 0;
+  const data = []; E.var(data, 1, 1); E.bytes(data, 2, new TextEncoder().encode(text));
+  const pkt = []; E.fx(pkt, 2, to); E.var(pkt, 3, ch); E.bytes(pkt, 4, data); E.fx(pkt, 6, id); E.var(pkt, 10, 1);
+  const tr = []; E.bytes(tr, 1, pkt);
+  await toRadio(tr);
+  S.msgs.push({ id, from: S.myNum, to, ch, conv: S.conv, text, t: Math.floor(Date.now() / 1000), status: 'gesendet' });
+  saveMsgs(); renderConvs(); renderMsgs();
+}
+
+// ---------------------------------------------------------------- Anzeige
+function renderHeader() {
+  const me = S.nodes.get(S.myNum);
+  document.getElementById('title').textContent = me?.long || 'Mesh-Station';
+  const r = S.report;
+  const parts = [S.online ? 'verbunden' : 'keine Verbindung'];
+  if (me) parts.push(hex(S.myNum) + (me.role !== undefined ? ' · ' + ROLES[me.role] : ''));
+  if (r) parts.push('läuft seit ' + dur(r.airtime.seconds_since_boot));
+  document.getElementById('subtitle').textContent = parts.join(' · ');
+  document.title = (me?.short ? me.short + ' · ' : '') + 'Mesh-Station';
+}
+function convList() {
+  const list = [];
+  S.channels.forEach((c, i) => { if (c && c.role) list.push('ch:' + i); });
+  if (!list.length) list.push('ch:0');
+  const dms = new Set(S.msgs.filter(m => m.conv.startsWith('dm:')).map(m => m.conv));
+  if (S.conv.startsWith('dm:')) dms.add(S.conv);
+  const last = c => Math.max(0, ...S.msgs.filter(m => m.conv === c).map(m => m.t));
+  return list.concat([...dms].sort((a, b) => last(b) - last(a)));
+}
+function convTitle(c) { const [k, v] = c.split(':'); return k === 'ch' ? '# ' + chName(Number(v)) : nm(Number(v)); }
+function renderConvs() {
+  document.getElementById('convs').innerHTML = convList().map(c => {
+    const ms = S.msgs.filter(m => m.conv === c), l = ms[ms.length - 1];
+    const u = S.unread[c] ? `<span class="badge">${S.unread[c]}</span>` : '';
+    const prev = l ? esc((l.from === S.myNum ? 'Ich: ' : nm(l.from) + ': ') + l.text) : '<i>keine Nachrichten</i>';
+    return `<div class="conv${c === S.conv ? ' act' : ''}" data-c="${c}"><div class="t">${esc(convTitle(c))}${u}</div><div class="p">${prev}</div></div>`;
+  }).join('');
+}
+function renderMsgs() {
+  const box = document.getElementById('msgs');
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const ms = S.msgs.filter(m => m.conv === S.conv);
+  box.innerHTML = ms.length ? ms.map(m => {
+    const me = m.from === S.myNum;
+    const meta = [tstr(m.t)];
+    if (!me && m.snr != null) meta.push('SNR ' + m.snr.toFixed(1));
+    if (!me && m.rssi) meta.push(m.rssi + ' dBm');
+    if (!me && m.hops != null) meta.push(m.hops ? m.hops + ' Hop' + (m.hops > 1 ? 's' : '') : 'direkt');
+    if (me && m.status) meta.push(m.status);
+    return `<div class="msg${me ? ' me' : ''}">${me ? '' : `<div class="h"><b>${esc(nm(m.from))}</b></div>`}<div class="b">${esc(m.text)}</div><div class="f">${meta.join(' · ')}</div></div>`;
+  }).join('') : '<div class="empty">Noch keine Nachrichten in diesem Gespräch.<br>Neue Nachrichten erscheinen hier, solange die Seite offen ist.<br>Ist Home Assistant verbunden, holt es die Nachrichten ab: dann im Home-Assistant-„Mesh Chat“ nachsehen.</div>';
+  if (atEnd || ms.length < 30) box.scrollTop = box.scrollHeight;
+  document.getElementById('text').placeholder = 'Nachricht an ' + convTitle(S.conv) + ' …';
+}
+let nodesTimer = null;
+function scheduleNodes() { if (!nodesTimer) nodesTimer = setTimeout(() => { nodesTimer = null; renderNodes(); }, 500); }
+function renderNodes() {
+  const now = Date.now() / 1000;
+  const all = [...S.nodes.values()].filter(n => n.num !== S.myNum && (n.long || n.short || n.heard));
+  const key = { name: n => (n.long || '').toLowerCase(), role: n => n.role ?? 99, heard: n => -(n.heard || 0),
+    snr: n => -(n.snr ?? -99), hops: n => n.hops ?? 99, bat: n => -(n.bat ?? -1),
+    dist: n => distKm(S.nodes.get(S.myNum), n) ?? 1e9 }[S.sort];
+  all.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+  const act = all.filter(n => n.heard && now - n.heard < 7200).length;
+  const direct = all.filter(n => n.hops === 0 && n.heard && now - n.heard < 86400).length;
+  const me = S.nodes.get(S.myNum);
+  const withPos = all.filter(n => n.lat != null).length;
+  const far = all.map(n => distKm(me, n)).filter(d => d != null);
+  document.getElementById('nodecards').innerHTML = card('Knoten bekannt', all.length) + card('aktiv (2 h)', act) + card('direkt gehört (24 h)', direct)
+    + card('mit Position', withPos, far.length ? 'weitester: ' + kmStr(Math.max(...far)) : (me?.lat == null ? 'Station ohne eigene Position' : ''));
+  document.getElementById('nodelist').innerHTML = all.length ? all.map(n => `<tr class="nrow" data-n="${n.num}">
+    <td>${esc(n.short || '?')} <span class="ln">${esc(n.long || hex(n.num))}</span></td>
+    <td>${n.role !== undefined ? ROLES[n.role] || n.role : '–'}</td>
+    <td>${ago(n.heard)}</td>
+    <td>${n.snr != null ? n.snr.toFixed(1) : '–'}</td>
+    <td>${n.hops != null ? (n.hops ? n.hops : 'direkt') : '–'}</td>
+    <td>${kmStr(distKm(me, n))}</td>
+    <td>${n.bat != null ? (n.bat > 100 ? 'Netz' : n.bat + ' %') : '–'}</td>
+    <td><button class="sec" data-dm="${n.num}">Nachricht</button></td></tr>${S.open === n.num ? nodeDetail(n, me) : ''}`).join('')
+    : '<tr><td colspan="8" class="empty">Noch keine anderen Knoten gehört.</td></tr>';
+}
+function nodeDetail(n, me) {
+  const f = [
+    ['Knoten-ID', hex(n.num)], ['Hardware', esc(hwName(n.hw))], ['Rolle', n.role !== undefined ? ROLES[n.role] || n.role : '–'],
+    ['Zuletzt gehört', n.heard ? tstr(n.heard) : '–'], ['SNR / RSSI', (n.snr != null ? n.snr.toFixed(1) + ' dB' : '–') + (n.rssi ? ' / ' + n.rssi + ' dBm' : '')],
+    ['Hops', n.hops != null ? (n.hops ? n.hops : 'direkt') : '–'],
+    ['Akku', n.bat != null ? (n.bat > 100 ? 'Netzbetrieb' : n.bat + ' %') + (n.volt ? ' · ' + n.volt.toFixed(2) + ' V' : '') : '–'],
+    ['Kanal belegt', n.chutil != null ? n.chutil.toFixed(1) + ' %' : '–'], ['Eigene Sendezeit', n.airtx != null ? n.airtx.toFixed(2) + ' %' : '–'],
+    ['Laufzeit', n.uptime ? dur(n.uptime) : '–'],
+    ['Position', n.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lon}#map=15/${n.lat}/${n.lon}" target="_blank" rel="noopener">${n.lat.toFixed(5)}, ${n.lon.toFixed(5)}</a>` + (n.alt != null ? ' · ' + n.alt + ' m' : '') : 'nicht bekannt'],
+    ['Entfernung', kmStr(distKm(me, n))], ['GPS-Satelliten', n.sats ?? '–'],
+    ['Verschlüsselung', n.pkey ? 'öffentlicher Schlüssel bekannt (DM Ende-zu-Ende)' : 'nur Kanalschlüssel'],
+    ['Über MQTT', n.mqtt ? 'ja (nicht per Funk gehört)' : 'nein'], ['Favorit', n.fav ? 'ja' : 'nein'],
+  ];
+  return `<tr class="det"><td colspan="8"><div class="dg">${f.map(([k, v]) => `<div><span>${k}:</span> ${v}</div>`).join('')}</div></td></tr>`;
+}
+const card = (k, v, n) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div>${n ? `<div class="n">${n}</div>` : ''}</div>`;
+function renderStation() {
+  const r = S.report; if (!r) return;
+  const mb = b => (b / 1048576).toFixed(1) + ' MB';
+  const me = S.nodes.get(S.myNum) || {};
+  document.getElementById('statcards').innerHTML =
+    card('Laufzeit', dur(r.airtime.seconds_since_boot), 'Neustarts gesamt: ' + r.device.reboot_counter) +
+    card('Kanal belegt', r.airtime.channel_utilization.toFixed(1) + ' %', 'Funkverkehr aller Knoten') +
+    card('Eigene Sendezeit', r.airtime.utilization_tx.toFixed(2) + ' %', 'EU-Grenze: 10 % pro Stunde') +
+    card('WLAN', r.wifi.rssi + ' dBm', r.wifi.ip) +
+    card('Nachrichtenspeicher', mb(r.memory.psram_total - r.memory.psram_free), 'Store & Forward im PSRAM reserviert');
+  const m = r.mesh, sf = r.store_forward, n0 = v => v == null ? '–' : v.toLocaleString('de-DE');
+  document.getElementById('meshcards').innerHTML = m ? (
+    card('Empfangen', n0(m.rx), `davon fehlerhaft ${n0(m.rx_bad)} · doppelt ${n0(m.rx_dupe)}`) +
+    card('Gesendet', n0(m.tx), `verworfen ${n0(m.tx_drop)}`) +
+    card('Weitergeleitet', n0(m.tx_relay), `${n0(m.tx_relay_canceled)} nicht nötig (andere waren schneller)`) +
+    card('Knoten online', n0(m.nodes_online), `von ${n0(m.nodes_total)} bekannten (letzte 2 h)`) +
+    card('Rauschen', m.noise_floor != null ? m.noise_floor + ' dBm' : '–', 'Grundrauschen am Empfänger')) : '<div class="note">Diese Firmware liefert noch keine Zähler.</div>';
+  document.getElementById('sfcards').innerHTML = sf ? (
+    card('Gespeichert', n0(sf.stored), `Nachrichten (max. ${n0(sf.capacity)})`) +
+    card('Anfragen', n0(sf.requests), `davon Verlauf abgerufen: ${n0(sf.history_requests)}`) +
+    card('Modus', sf.server ? 'Server' : 'Client', 'Abruf: Direktnachricht „SF“ an die Station')) : '<div class="note">Store &amp; Forward ist nicht aktiv.</div>';
+  document.getElementById('devinfo').innerHTML = [
+    ['Name', esc(me.long || '–') + ' (' + esc(me.short || '') + ')'], ['Knoten-ID', S.myNum != null ? hex(S.myNum) : '–'],
+    ['Rolle', me.role !== undefined ? ROLES[me.role] : '–'], ['Firmware', esc(S.fw || '–')],
+    ['Frequenz', r.radio.frequency.toFixed(3) + ' MHz (Slot ' + r.radio.lora_channel + ')'],
+    ['Kanäle', S.channels.map((c, i) => c && c.role ? esc(chName(i)) : null).filter(Boolean).join(', ') || '–'],
+    ['Hardware', esc(hwName(me.hw))], ['Position', me.lat != null ? me.lat.toFixed(5) + ', ' + me.lon.toFixed(5) : 'keine (GPS ohne Fix?)'],
+    ['Dateisystem', mb(r.memory.fs_used) + ' von ' + mb(r.memory.fs_total)], ['Arbeitsspeicher frei', (r.memory.heap_free / 1024).toFixed(0) + ' kB'],
+  ].map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
+  const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';   // Werte kommen in Millisekunden
+  const tx = r.airtime.tx_log, rx = r.airtime.rx_log, ra = r.airtime.rx_all_log;
+  document.getElementById('airinfo').innerHTML = tx.map((_, i) => i > 5 ? '' :
+    `<div>${i === 0 ? 'aktuelle Stunde' : 'vor ' + i + ' h'}</div><div>gesendet ${sec(tx[i])} · empfangen ${sec(rx[i])} · Kanal gesamt ${sec(ra[i])}</div>`).join('');
+}
+function renderAll() { renderHeader(); renderConvs(); renderMsgs(); renderNodes(); renderStation(); }
+
+// ---------------------------------------------------------------- Bedienung
+document.querySelector('nav').onclick = e => {
+  const t = e.target.dataset.tab; if (!t) return;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('act', b.dataset.tab === t));
+  ['msg', 'nodes', 'station'].forEach(x => document.getElementById('tab-' + x).classList.toggle('hidden', x !== t));
+  if (t === 'nodes') renderNodes();
+};
+document.getElementById('convs').onclick = e => {
+  const c = e.target.closest('.conv')?.dataset.c; if (!c) return;
+  S.conv = c; delete S.unread[c]; saveMsgs(); renderConvs(); renderMsgs();
+};
+document.getElementById('nodelist').onclick = e => {
+  const n = e.target.dataset.dm;
+  if (!n) {
+    const row = e.target.closest('tr.nrow'); if (!row) return;
+    const num = Number(row.dataset.n); S.open = S.open === num ? null : num; renderNodes(); return;
+  }
+  S.conv = 'dm:' + n; delete S.unread[S.conv];
+  document.querySelector('nav button[data-tab=msg]').click(); renderConvs(); renderMsgs();
+};
+document.querySelector('thead').onclick = e => { const s = e.target.dataset.sort; if (s) { S.sort = s; renderNodes(); } };
+document.getElementById('sendform').onsubmit = async e => {
+  e.preventDefault();
+  const inp = document.getElementById('text'), btn = document.getElementById('sendbtn'), t = inp.value.trim();
+  if (!t || S.myNum == null) return;
+  btn.disabled = true;
+  try { await sendText(t); inp.value = ''; } catch (err) { alert('Senden fehlgeschlagen: ' + err.message); }
+  btn.disabled = false; inp.focus();
+};
+document.getElementById('restartbtn').onclick = async () => {
+  if (!confirm('Station wirklich neu starten? Sie ist dann etwa 30 Sekunden nicht erreichbar.')) return;
+  try { await fetch(BASE + '/restart', { method: 'POST' }); } catch (e) {}
+  S.configured = false; setOnline(false);
+};
+
+document.getElementById('dualbootbtn').onclick = async () => {
+  if (!confirm('Auf MeshCore umschalten?\n\nDie Station verlässt dann das Meshtastic-Netz. Nach ca. 30 s ist unter '
+    + 'derselben Adresse die MeshCore-Seite erreichbar, dort geht es mit „Zurück zu Meshtastic“ wieder zurück.')) return;
+  try {
+    const r = await fetch(BASE + '/dualboot', { method: 'POST' });
+    if (!r.ok) { alert('Umschalten nicht möglich: ' + (await r.text())); return; }
+  } catch (e) {}
+  S.configured = false; setOnline(false);
+};
+
+// ---------------------------------------------------------------- Update per WLAN
+async function loadFwInfo() {
+  try {
+    const r = await (await fetch(BASE + '/dualboot/info')).json();
+    const v = x => x.fw == 'MeshCore' ? 'MeshCore' : `${x.fw} ${esc(x.version)} (gebaut ${esc(x.built)})`;
+    document.getElementById('fwinfo').innerHTML = `Läuft: <b>${v(r.running)}</b> · Zweite Firmware: ` + (r.other ? `<b>${v(r.other)}</b>` : '<b>keine</b>');
+  } catch (e) {}
+}
+document.getElementById('otaform').onsubmit = e => {
+  e.preventDefault();
+  const $ = id => document.getElementById(id), f = $('otafile').files[0];
+  if (!f) { alert('Bitte eine .bin-Datei wählen.'); return; }
+  if (/factory/i.test(f.name) && !confirm('Das sieht nach einer factory.bin aus, die wird abgelehnt. Trotzdem senden?')) return;
+  if (!confirm(`${f.name} (${Math.round(f.size / 1024)} KB) als neue MeshCore-Firmware schreiben? Die bisherige MeshCore-Firmware wird dabei überschrieben.`)) return;
+  const fd = new FormData(); fd.append('file', f, f.name);
+  const x = new XMLHttpRequest();
+  x.open('POST', BASE + '/dualboot/ota?switch=' + ($('otaswitch').checked ? 1 : 0));
+  $('otaprog').style.display = ''; $('otabtn').disabled = true; $('otamsg').textContent = 'Übertrage …';
+  x.upload.onprogress = ev => { if (ev.lengthComputable) { const p = Math.round(ev.loaded / ev.total * 100); $('otaprog').value = p; $('otamsg').textContent = `Übertrage … ${p} %`; } };
+  x.onload = () => {
+    $('otabtn').disabled = false; $('otamsg').textContent = (x.status == 200 ? '✔ ' : '✖ ') + x.responseText; loadFwInfo();
+    if (x.status == 200 && $('otaswitch').checked) { S.configured = false; setOnline(false); setTimeout(() => location.reload(), 35000); }
+  };
+  x.onerror = () => { $('otabtn').disabled = false; $('otamsg').textContent = '✖ Verbindung abgebrochen – bitte erneut versuchen.'; };
+  x.send(fd);
+};
+
+// ---------------------------------------------------------------- Start
+loadFwInfo();
+renderAll();
+wantConfig().then(pump);
+setInterval(pump, 1500);
+loadReport(); setInterval(loadReport, 15000);
+setInterval(() => { renderNodes(); }, 30000);
+setInterval(() => { if (S.online) wantConfig(); }, 120000);   // Knoten-Schnappschuss auffrischen
+</script>
+</body>
+</html>
