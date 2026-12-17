@@ -145,8 +145,10 @@ Webseite: Abschnitt „GPS & Position“ und Knopf „GPS-Position übernehmen�
 MeshCore-Variante wählen mit `-MeshCoreEnv DevKitC_Cap1262_repeater` usw. Nicht `pio run -t upload` für MeshCore
 benutzen, das würde MeshCore in Slot app0 schreiben und Meshtastic überschreiben.
 
-**Einschränkungen:** OTA-Updates aus MeshCore heraus (Repeater/Room-Server) schreiben in den anderen Slot und
-überschreiben damit Meshtastic. Meshtastic-OTA verweigert sich, weil in app1 kein Meshtastic-OTA-Loader liegt. Updates also per USB.
+**Eingebaute Update-Wege der Original-Firmwares nicht benutzen:** Der MeshCore-Befehl `start ota` (eigenes WLAN mit
+Upload-Seite) schreibt in den anderen Slot und würde Meshtastic ungeprüft überschreiben. Das Firmware-Update der
+Meshtastic-Apps (WLAN/Bluetooth) braucht einen eigenen Meshtastic-OTA-Loader in app1, dort liegt aber MeshCore, das Update
+schlägt also fehl. Stattdessen das eigene **Update per WLAN** der Mesh-Station-Webseiten nutzen (siehe oben) oder USB.
 
 **OLED:** 4-Pin-SSD1306 (0x3C) auf eigenem I2C-Bus (Wire1): **SDA = GPIO1, SCL = GPIO2**, VCC = 3V3, GND = GND.
 Die Cap bleibt allein auf GPIO8/9. Meshtastic erkennt das OLED automatisch (`I2C_SDA1`/`I2C_SCL1`),
