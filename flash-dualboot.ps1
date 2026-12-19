@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 AndiBcool (Mesh-Station)
 <#
   Flasht Meshtastic (Slot app0) und MeshCore (Slot app1) auf das ESP32-S3-DevKitC-1 N16R8.
 
@@ -36,7 +38,10 @@ if (-not $Port) {
 }
 
 $root = $PSScriptRoot
-$esptool = 'D:\pio\penv\Scripts\esptool.exe'
+# esptool aus der PlatformIO-Installation (PLATFORMIO_CORE_DIR, sonst Standardordner im Benutzerprofil)
+$pioDir = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } elseif (Test-Path 'D:\pio') { 'D:\pio' } else { Join-Path $HOME '.platformio' }
+$esptool = Join-Path $pioDir 'penv\Scripts\esptool.exe'
+if (-not (Test-Path $esptool)) { throw "esptool nicht gefunden: $esptool (PlatformIO installiert? PLATFORMIO_CORE_DIR setzen)" }
 $mtBuild = Join-Path $root 'firmware\.pio\build\esp32s3-devkitc-m5cap1262'
 $mcBin = Join-Path $root "MeshCore-firmware\.pio\build\$MeshCoreEnv\firmware.bin"
 

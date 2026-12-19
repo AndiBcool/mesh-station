@@ -4,6 +4,11 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/README.de.md
+!/LICENSE
+!/LICENSES/
+!/LICENSING.md
+!/docs/
 !/flash-dualboot.ps1
 !/wlan-einrichten.ps1
 !/meshtastic/

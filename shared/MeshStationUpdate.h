@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
 #pragma once
 // Mesh-Station: Hinweis auf neue offizielle (stabile) Firmware-Versionen.
 //

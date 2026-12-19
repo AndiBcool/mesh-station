@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 AndiBcool (Mesh-Station)
 # Dual-Boot 16 MB: app0 = Meshtastic, app1 = MeshCore
 # mcfs steht VOR spiffs: MeshCore (SPIFFS.begin ohne Label) nimmt die erste spiffs-Partition,
 # Meshtastic (LittleFS, Label "spiffs") nimmt seine eigene. So formatiert keiner die Daten des anderen.

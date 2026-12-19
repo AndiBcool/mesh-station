@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 AndiBcool (Mesh-Station)
 """Bettet webui/index.html (gzip) als C-Array in die Meshtastic-Variante ein.
 
 Aufruf (nach jeder Aenderung an index.html, vor dem Bauen):
@@ -22,6 +24,8 @@ for i in range(0, len(gz), 20):
     lines.append("    " + ",".join(f"0x{b:02x}" for b in gz[i:i + 20]) + ",")
 etag = hashlib.sha1(gz).hexdigest()[:12]
 header = f"""#pragma once
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
 // Automatisch erzeugt von webui/embed_webui.py - nicht von Hand aendern.
 // Quelle: webui/index.html ({len(html)} Bytes, gzip {len(gz)} Bytes)
 #include <stddef.h>

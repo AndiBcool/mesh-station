@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 AndiBcool (Mesh-Station)
 <#
   Traegt WLAN-Zugangsdaten in die Mesh-Station (Meshtastic) ein.
   Voraussetzung: Station laeuft in Meshtastic, USB-Kabel steckt im UART-Port (CP2102).

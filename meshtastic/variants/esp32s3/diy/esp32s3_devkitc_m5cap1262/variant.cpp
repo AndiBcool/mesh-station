@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
+// Based on the Meshtastic firmware, Copyright (c) Meshtastic contributors (GPL-3.0)
 // ESP32-S3-DevKitC-1 + M5Stack Cap LoRa-1262
 // Die Cap schaltet ihren HF-Antennenschalter (FM8625H) ueber Ausgang P0 eines
 // PI4IOE5V6408 I/O-Expanders (I2C 0x43). Ohne P0=HIGH kein Senden/Empfangen.

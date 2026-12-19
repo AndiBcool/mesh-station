@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
+// Based on MeshCore, Copyright (c) 2025 Scott Powell / rippleradios.com (MIT)
 #pragma once
 // Kopie von helpers/ui/SSD1306Display, aber auf eigenem I2C-Bus (Wire1):
 // 4-Pin-OLED an PIN_OLED_SDA / PIN_OLED_SCL (GPIO1 / GPIO2), Cap bleibt auf Wire (8/9).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
 #pragma once
 // Dual-Boot Meshtastic <-> MeshCore fuer ESP32-S3-DevKitC-1 N16R8 + Cap LoRa-1262
 //

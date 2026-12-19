@@ -1,4 +1,6 @@
 #pragma once
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
 // Automatisch erzeugt von webui/embed_webui.py - nicht von Hand aendern.
 // Quelle: webui/index.html (37850 Bytes, gzip 13872 Bytes)
 #include <stddef.h>

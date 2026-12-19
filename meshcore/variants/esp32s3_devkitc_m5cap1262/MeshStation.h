@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
 #pragma once
 // Mesh-Station fuer den MeshCore Room Server (nur mit -D MESHSTATION_WEB, eingebunden aus main.cpp)
 //

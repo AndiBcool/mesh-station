@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 AndiBcool (Mesh-Station)
+// Based on the Meshtastic firmware, Copyright (c) Meshtastic contributors (GPL-3.0)
 // ESP32-S3-DevKitC-1 N16R8 + M5Stack Cap LoRa-1262 (U214)
 // Quelle Pinout Cap: https://docs.m5stack.com/en/cap/Cap_LoRa-1262
 // Die GPIO-Nummern sind 1:1 die des Cardputer ADV, damit die M5Stack-Doku direkt passt.
