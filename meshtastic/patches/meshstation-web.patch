@@ -1,8 +1,8 @@
 diff --git a/src/mesh/http/ContentHandler.cpp b/src/mesh/http/ContentHandler.cpp
-index 7f9fbc405..224be6267 100644
+index 7f9fbc405..1915b408f 100644
 --- a/src/mesh/http/ContentHandler.cpp
 +++ b/src/mesh/http/ContentHandler.cpp
-@@ -3,7 +3,15 @@
+@@ -3,7 +3,18 @@
  #include "PowerFSM.h"
  #include "RadioLibInterface.h"
  #include "airtime.h"
@@ -12,43 +12,49 @@ index 7f9fbc405..224be6267 100644
 +#if __has_include("DualBoot.h")
 +#include "DualBoot.h"
 +#endif
++#if __has_include("MeshStationUpdate.h")
++#include "MeshStationUpdate.h"
++#endif
 +#if __has_include("meshstation_webui.h")
 +#include "meshstation_webui.h"
 +#endif
  #include "mesh/http/ContentHelper.h"
  #include "mesh/http/WebServer.h"
  #include <memory>
-@@ -78,6 +86,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -78,6 +89,10 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      ResourceNode *nodeAdmin = new ResourceNode("/admin", "GET", &handleAdmin);
  
      ResourceNode *nodeRestart = new ResourceNode("/restart", "POST", &handleRestart);
 +    ResourceNode *nodeDualBoot = new ResourceNode("/dualboot", "POST", &handleDualBoot);
 +    ResourceNode *nodeDualBootInfo = new ResourceNode("/dualboot/info", "GET", &handleDualBootInfo);
 +    ResourceNode *nodeDualBootOta = new ResourceNode("/dualboot/ota", "POST", &handleDualBootOta);
++    ResourceNode *nodeDualBootCheck = new ResourceNode("/dualboot/checkupdates", "POST", &handleDualBootCheck);
      ResourceNode *nodeFormUpload = new ResourceNode("/upload", "POST", &handleFormUpload);
  
      ResourceNode *nodeJsonScanNetworks = new ResourceNode("/json/scanNetworks", "GET", &handleScanNetworks);
-@@ -94,6 +105,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -94,6 +109,10 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      secureServer->registerNode(nodeAPIv1FromRadioOptions);
      secureServer->registerNode(nodeAPIv1FromRadio);
      secureServer->registerNode(nodeRestart);
 +    secureServer->registerNode(nodeDualBoot);
 +    secureServer->registerNode(nodeDualBootInfo);
 +    secureServer->registerNode(nodeDualBootOta);
++    secureServer->registerNode(nodeDualBootCheck);
      secureServer->registerNode(nodeFormUpload);
      secureServer->registerNode(nodeJsonScanNetworks);
      secureServer->registerNode(nodeJsonFsBrowseStatic);
-@@ -109,6 +123,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -109,6 +128,10 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      insecureServer->registerNode(nodeAPIv1FromRadioOptions);
      insecureServer->registerNode(nodeAPIv1FromRadio);
      insecureServer->registerNode(nodeRestart);
 +    insecureServer->registerNode(nodeDualBoot);
 +    insecureServer->registerNode(nodeDualBootInfo);
 +    insecureServer->registerNode(nodeDualBootOta);
++    insecureServer->registerNode(nodeDualBootCheck);
      insecureServer->registerNode(nodeFormUpload);
      insecureServer->registerNode(nodeJsonScanNetworks);
      insecureServer->registerNode(nodeJsonFsBrowseStatic);
-@@ -427,6 +444,25 @@ void handleStatic(HTTPRequest *req, HTTPResponse *res)
+@@ -427,6 +450,25 @@ void handleStatic(HTTPRequest *req, HTTPResponse *res)
              filenameGzip = "/static/index.html.gz";
          }
  
@@ -74,7 +80,7 @@ index 7f9fbc405..224be6267 100644
          // spiLock covers filesystem calls only: a socket write or a syslog line can need the lock itself on a
          // shared-bus Ethernet board, and the lock is not recursive.
          bool exists;
-@@ -757,6 +793,52 @@ void handleReport(HTTPRequest *req, HTTPResponse *res)
+@@ -757,6 +799,52 @@ void handleReport(HTTPRequest *req, HTTPResponse *res)
      out += jsonNum((int)RadioLibInterface::instance->getChannelNum() + 1);
      out += "}";
  
@@ -127,7 +133,7 @@ index 7f9fbc405..224be6267 100644
      // wifi
      out += ",\"wifi\":{\"ip\":";
      out += jsonEscape(wifiIP);
-@@ -882,6 +964,96 @@ void handleRestart(HTTPRequest *req, HTTPResponse *res)
+@@ -882,6 +970,113 @@ void handleRestart(HTTPRequest *req, HTTPResponse *res)
      webServerThread->requestRestart = (millis() / 1000) + 5;
  }
  
@@ -158,11 +164,28 @@ index 7f9fbc405..224be6267 100644
 +    res->setHeader("Content-Type", "application/json");
 +    res->setHeader("Access-Control-Allow-Origin", "*");
 +#if __has_include("DualBoot.h")
-+    char buf[400];
++    char buf[900];
 +    dualbootInfoJson(buf, sizeof(buf));
++#if __has_include("MeshStationUpdate.h")
++    msuAppendToInfo(buf, sizeof(buf));
++#endif
 +    res->print(buf);
 +#else
 +    res->print("{}");
++#endif
++}
++
++// Mesh-Station: sofort auf neue offizielle Versionen pruefen (sonst beim Start und taeglich)
++void handleDualBootCheck(HTTPRequest *req, HTTPResponse *res)
++{
++    res->setHeader("Content-Type", "text/plain; charset=utf-8");
++    res->setHeader("Access-Control-Allow-Origin", "*");
++#if __has_include("MeshStationUpdate.h")
++    msuCheckNow = true;
++    res->print("Pruefung gestartet");
++#else
++    res->setStatusCode(501);
++    res->print("nicht verfuegbar");
 +#endif
 +}
 +
@@ -225,16 +248,17 @@ index 7f9fbc405..224be6267 100644
  {
      res->setHeader("Content-Type", "application/json");
 diff --git a/src/mesh/http/ContentHandler.h b/src/mesh/http/ContentHandler.h
-index 700ef78c8..dd0af6709 100644
+index 700ef78c8..1e5dfe241 100644
 --- a/src/mesh/http/ContentHandler.h
 +++ b/src/mesh/http/ContentHandler.h
-@@ -6,6 +6,9 @@ void handleAPIv1FromRadio(HTTPRequest *req, HTTPResponse *res);
+@@ -6,6 +6,10 @@ void handleAPIv1FromRadio(HTTPRequest *req, HTTPResponse *res);
  void handleAPIv1ToRadio(HTTPRequest *req, HTTPResponse *res);
  void handleStatic(HTTPRequest *req, HTTPResponse *res);
  void handleRestart(HTTPRequest *req, HTTPResponse *res);
 +void handleDualBoot(HTTPRequest *req, HTTPResponse *res);
 +void handleDualBootInfo(HTTPRequest *req, HTTPResponse *res);
 +void handleDualBootOta(HTTPRequest *req, HTTPResponse *res);
++void handleDualBootCheck(HTTPRequest *req, HTTPResponse *res);
  void handleFormUpload(HTTPRequest *req, HTTPResponse *res);
  void handleScanNetworks(HTTPRequest *req, HTTPResponse *res);
  void handleFsBrowseStatic(HTTPRequest *req, HTTPResponse *res);

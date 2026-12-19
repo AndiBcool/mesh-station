@@ -75,6 +75,7 @@ tr.det td{background:var(--bg);padding:10px 14px}
 </header>
 
 <main>
+<div id="updbanner" style="display:none;background:var(--panel);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:12px"></div>
   <section id="tab-msg">
     <div class="chat">
       <div class="convs" id="convs"></div>
@@ -120,6 +121,9 @@ tr.det td{background:var(--bg);padding:10px 14px}
        <b>Meshtastic-App über WLAN</b>: in der App „+“ → Netzwerk/IP → <code id="selfip">diese Adresse</code>.
        Bluetooth ist aus, solange das WLAN an ist. Vorsicht beim WLAN ändern: Mit falschen Daten ist die Station nur noch per USB erreichbar.
        Die MeshCore-Einstellungen findest du auf der MeshCore-Seite (nach dem Umschalten).</p>
+    <h2>Neue offizielle Versionen</h2>
+    <p class="sub" id="updinfo">…</p>
+    <p><button class="sec" id="updchk">Jetzt prüfen</button></p>
     <h2>MeshCore aktualisieren (per WLAN)</h2>
     <p class="sub" id="fwinfo">…</p>
     <form id="otaform" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
@@ -512,13 +516,26 @@ document.getElementById('dualbootbtn').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- Update per WLAN
+function updHtml(u){if(!u||!u.versions)return'';
+ const rel={meshtastic:t=>'https://github.com/meshtastic/firmware/releases/tag/'+t,meshcore:t=>'https://github.com/meshcore-dev/MeshCore/releases/tag/'+t};
+ const row=(k,n)=>{const c=u.versions[k],l=u.latest[k];return `${n}: <b>${esc(c||'–')}</b> · neueste offizielle: `+(l?`<a style="color:var(--acc)" href="${rel[k](l)}" target="_blank" rel="noopener">${esc(l)}</a>`:'–')+(u.update[k]?' <b style="color:var(--warn)">⬆ neuer</b>':l&&c?' ✓':'')};
+ const w=u.checked>1700000000?new Date(u.checked*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'noch nicht';
+ return row('meshtastic','Meshtastic')+'<br>'+row('meshcore','MeshCore')+`<br>Geprüft: ${w}${u.checking?' · prüfe gerade …':u.ok||!u.checked?'':' · letzte Prüfung fehlgeschlagen'} (beim Start und täglich)`}
+function updBanner(u){const b=document.getElementById('updbanner');if(!b||!u||!u.update)return;const n=[];
+ if(u.update.meshtastic)n.push('Meshtastic '+esc(u.latest.meshtastic));if(u.update.meshcore)n.push('MeshCore '+esc(u.latest.meshcore));
+ b.style.display=n.length?'':'none';b.innerHTML=n.length?`<b>Neue offizielle Firmware: ${n.join(' und ')}</b><br><span style="color:var(--dim);font-size:13px">Sie muss erst mit den Mesh-Station-Anpassungen gebaut werden, danach kommt sie wie gewohnt per WLAN drauf. Details unten bei den Versionen.</span>`:''}
 async function loadFwInfo() {
   try {
     const r = await (await fetch(BASE + '/dualboot/info')).json();
+    document.getElementById('updinfo').innerHTML = updHtml(r.updates); updBanner(r.updates);
     const v = x => x.fw == 'MeshCore' ? 'MeshCore' : `${x.fw} ${esc(x.version)} (gebaut ${esc(x.built)})`;
     document.getElementById('fwinfo').innerHTML = `Läuft: <b>${v(r.running)}</b> · Zweite Firmware: ` + (r.other ? `<b>${v(r.other)}</b>` : '<b>keine</b>');
   } catch (e) {}
 }
+document.getElementById('updchk').onclick = async () => {
+  try { await fetch(BASE + '/dualboot/checkupdates', { method: 'POST' }); } catch (e) {}
+  document.getElementById('updinfo').textContent = 'Prüfe … (dauert einige Sekunden)'; setTimeout(loadFwInfo, 15000);
+};
 document.getElementById('otaform').onsubmit = e => {
   e.preventDefault();
   const $ = id => document.getElementById(id), f = $('otafile').files[0];
@@ -539,7 +556,7 @@ document.getElementById('otaform').onsubmit = e => {
 };
 
 // ---------------------------------------------------------------- Start
-loadFwInfo();
+loadFwInfo(); setInterval(loadFwInfo, 600000);
 document.getElementById('selfip').textContent = location.hostname || 'IP der Station';
 renderAll();
 wantConfig().then(pump);

@@ -10,6 +10,7 @@
 !/meshcore/
 !/shared/
 !/webui/
+!/homeassistant/
 
 # Logs koennen WLAN-Namen u. Ae. enthalten
 *.log

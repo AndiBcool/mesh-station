@@ -18,6 +18,7 @@
 #include <esp_sntp.h>
 #include <esp_ota_ops.h>
 #include "DualBoot.h"
+#include "MeshStationUpdate.h"
 
 #ifndef MESHSTATION_HOSTNAME
 #define MESHSTATION_HOSTNAME "mesh-station"
@@ -179,6 +180,7 @@ button.sec{background:none;border:1px solid var(--line);color:var(--txt)}button.
 </style></head><body>
 <header><div class="dot" id="dot"></div><div><h1 id="name">Mesh-Station</h1><div class="sub" id="hsub">MeshCore Room Server</div></div></header>
 <main>
+<div id="updbanner" style="display:none;background:var(--panel);border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:12px"></div>
 <div class="cards" id="cards"></div>
 <h2>Raum &ndash; Beitr&auml;ge</h2>
 <div class="box"><div id="posts" class="empty">lade &hellip;</div>
@@ -225,6 +227,9 @@ button.sec{background:none;border:1px solid var(--line);color:var(--txt)}button.
 <button class="sec" id="sl">GPS-Position &uuml;bernehmen</button>
 <button class="sec" id="rb">Neu starten</button>
 <button class="warn" id="db">Zur&uuml;ck zu Meshtastic</button></div>
+<h3 style="font-size:14px;margin:16px 0 6px">Neue offizielle Versionen</h3>
+<div class="sub" id="updinfo">&hellip;</div>
+<div class="btns" style="margin-top:6px"><button class="sec" id="updchk">Jetzt pr&uuml;fen</button></div>
 <h3 style="font-size:14px;margin:16px 0 6px">Meshtastic aktualisieren (per WLAN)</h3>
 <div class="sub" id="fwinfo">&hellip;</div>
 <form id="of" style="flex-wrap:wrap;align-items:center"><input type="file" id="ofile" accept=".bin" style="flex:1 1 260px">
@@ -291,9 +296,19 @@ $('pf').onsubmit=async e=>{e.preventDefault();const t=$('pt').value.trim();if(!t
 $('adv').onclick=async()=>{await fetch('/api/advert',{method:'POST'});alert('Advert gesendet.')};
 $('sl').onclick=async()=>{if(!confirm('Aktuelle GPS-Position als Stationsposition speichern und Advert senden?'))return;
  const r=await fetch('/api/gps/setloc',{method:'POST'});alert(await r.text());status()};
+function updHtml(u){if(!u||!u.versions)return'';
+ const rel={meshtastic:t=>'https://github.com/meshtastic/firmware/releases/tag/'+t,meshcore:t=>'https://github.com/meshcore-dev/MeshCore/releases/tag/'+t};
+ const row=(k,n)=>{const c=u.versions[k],l=u.latest[k];return `${n}: <b>${esc(c||'–')}</b> · neueste offizielle: `+(l?`<a style="color:var(--acc)" href="${rel[k](l)}" target="_blank" rel="noopener">${esc(l)}</a>`:'–')+(u.update[k]?' <b style="color:var(--warn)">⬆ neuer</b>':l&&c?' ✓':'')};
+ const w=u.checked>1700000000?new Date(u.checked*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'noch nicht';
+ return row('meshtastic','Meshtastic')+'<br>'+row('meshcore','MeshCore')+`<br>Geprüft: ${w}${u.checking?' · prüfe gerade …':u.ok||!u.checked?'':' · letzte Prüfung fehlgeschlagen'} (beim Start und täglich)`}
+function updBanner(u){const b=document.getElementById('updbanner');if(!b||!u||!u.update)return;const n=[];
+ if(u.update.meshtastic)n.push('Meshtastic '+esc(u.latest.meshtastic));if(u.update.meshcore)n.push('MeshCore '+esc(u.latest.meshcore));
+ b.style.display=n.length?'':'none';b.innerHTML=n.length?`<b>Neue offizielle Firmware: ${n.join(' und ')}</b><br><span style="color:var(--dim);font-size:13px">Sie muss erst mit den Mesh-Station-Anpassungen gebaut werden, danach kommt sie wie gewohnt per WLAN drauf. Details unten bei den Versionen.</span>`:''}
 async function fwinfo(){try{const r=await(await fetch('/dualboot/info')).json();
+ $('updinfo').innerHTML=updHtml(r.updates);updBanner(r.updates);
  const v=x=>x.fw=='MeshCore'?'MeshCore '+(last?last.fw:''):`${x.fw} ${esc(x.version)} (gebaut ${esc(x.built)})`;
  $('fwinfo').innerHTML=`Läuft: <b>${v(r.running)}</b> · Zweite Firmware: `+(r.other?`<b>${v(r.other)}</b>`:'<b>keine</b>')}catch(e){}}
+$('updchk').onclick=async()=>{await fetch('/dualboot/checkupdates',{method:'POST'});$('updinfo').textContent='Prüfe … (dauert einige Sekunden)';setTimeout(fwinfo,15000)};
 $('of').onsubmit=e=>{e.preventDefault();const f=$('ofile').files[0];if(!f){alert('Bitte eine .bin-Datei wählen.');return}
  if(/factory/i.test(f.name)&&!confirm('Das sieht nach einer factory.bin aus, die wird abgelehnt. Trotzdem senden?'))return;
  if(!confirm(`${f.name} (${Math.round(f.size/1024)} KB) als neue Meshtastic-Firmware schreiben? Die bisherige Meshtastic-Firmware wird dabei überschrieben.`))return;
@@ -303,7 +318,7 @@ $('of').onsubmit=e=>{e.preventDefault();const f=$('ofile').files[0];if(!f){alert
  x.onload=()=>{$('obtn').disabled=false;$('omsg').textContent=(x.status==200?'✔ ':'✖ ')+x.responseText;fwinfo();
   if(x.status==200&&$('osw').checked){$('dot').className='dot';setTimeout(()=>location.reload(),35000)}};
  x.onerror=()=>{$('obtn').disabled=false;$('omsg').textContent='✖ Verbindung abgebrochen – bitte erneut versuchen.'};x.send(fd)};
-fwinfo();
+fwinfo();setInterval(fwinfo,600000);
 $('rb').onclick=async()=>{if(confirm('Station neu starten?')){await fetch('/api/reboot',{method:'POST'});$('dot').className='dot'}};
 $('db').onclick=async()=>{if(!confirm('Zurück zu Meshtastic umschalten?'))return;
  const r=await fetch('/api/dualboot',{method:'POST'});if(!r.ok){alert(await r.text());return}
@@ -507,10 +522,16 @@ static void msSetupWeb() {
   });
   // Update per WLAN: Meshtastic-firmware.bin in den anderen Slot schreiben (?switch=1: danach umschalten)
   ms_web.on("/dualboot/info", HTTP_GET, []() {
-    char buf[400];
+    char buf[900];
     dualbootInfoJson(buf, sizeof(buf));
+    msuAppendToInfo(buf, sizeof(buf));
     ms_web.sendHeader("Access-Control-Allow-Origin", "*");
     ms_web.send(200, "application/json", buf);
+  });
+  ms_web.on("/dualboot/checkupdates", HTTP_POST, []() {
+    msuCheckNow = true;
+    ms_web.sendHeader("Access-Control-Allow-Origin", "*");
+    ms_web.send(200, "text/plain; charset=utf-8", "Pruefung gestartet");
   });
   ms_web.on("/dualboot/ota", HTTP_POST,
     []() {
@@ -675,6 +696,7 @@ static void meshstationBegin() {
     return;
   }
   strncpy(ms_ssid, ssid.c_str(), sizeof(ms_ssid) - 1);
+  msuBegin(false, FIRMWARE_VERSION);   // Hinweis auf neue offizielle Versionen (GitHub, beim Start + taeglich)
   ms_wifi_configured = true;
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(MESHSTATION_HOSTNAME);

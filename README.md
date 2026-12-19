@@ -150,6 +150,13 @@ Beides nutzt die normalen CLI-Befehle (`POST /api/cli`, Feld `cmd`; `GET /api/co
 MeshCore-Variante wählen mit `-MeshCoreEnv DevKitC_Cap1262_repeater` usw. Nicht `pio run -t upload` für MeshCore
 benutzen, das würde MeshCore in Slot app0 schreiben und Meshtastic überschreiben.
 
+**Hinweis auf neue offizielle Versionen:** Beide Firmwares fragen beim Start (nach dem WLAN) und danach täglich bei
+GitHub nach der neuesten *stabilen* Version von Meshtastic (Releases ohne „prerelease“) und MeshCore (`room-server-v…`).
+Code: `shared/MeshStationUpdate.h`, Ergebnis im NVS `meshstation` (beide Firmwares lesen es). Anzeige oben auf beiden
+Webseiten und unter „Neue offizielle Versionen“, sofort prüfen mit `POST /dualboot/checkupdates`, Daten in `GET /dualboot/info`
+(`updates`). Installiert wird nichts automatisch: Eine neue Version muss erst mit den Patches gebaut werden.
+Home Assistant: `homeassistant/mesh_station.yaml` als Paket einbinden (Sensoren, Update-Mitteilung, Knöpfe).
+
 **Eingebaute Update-Wege der Original-Firmwares nicht benutzen:** Der MeshCore-Befehl `start ota` (eigenes WLAN mit
 Upload-Seite) schreibt in den anderen Slot und würde Meshtastic ungeprüft überschreiben. Das Firmware-Update der
 Meshtastic-Apps (WLAN/Bluetooth) braucht einen eigenen Meshtastic-OTA-Loader in app1, dort liegt aber MeshCore, das Update

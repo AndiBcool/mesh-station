@@ -10,6 +10,7 @@
 #include <Wire.h>
 
 #include "DualBoot.h"
+#include "MeshStationUpdate.h"
 #include "main.h"
 #include "mesh/NodeDB.h"
 
@@ -104,6 +105,7 @@ void lateInitVariant()
 {
     meshStationProvisionOnce();
     meshStationShareWifi();
+    msuBegin(true, optstr(APP_VERSION)); // Hinweis auf neue offizielle Versionen (GitHub, beim Start + taeglich)
 
     Wire.beginTransmission(PI4IO_ADDR);
     if (Wire.endTransmission() != 0) {

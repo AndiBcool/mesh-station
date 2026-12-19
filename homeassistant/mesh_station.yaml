@@ -1,0 +1,89 @@
+# Mesh-Station fuer Home Assistant (Paket)
+#
+# Einbinden: diese Datei nach /config/packages/mesh_station.yaml kopieren und in configuration.yaml
+#   homeassistant:
+#     packages: !include_dir_named packages
+# eintragen (falls noch nicht vorhanden), dann HA neu starten.
+# Adresse der Station unten anpassen, falls sie nicht 192.168.178.101 ist.
+#
+# Liefert: welche Firmware gerade laeuft, laufende und neueste offizielle Versionen,
+# Update-Sensoren mit Mitteilung, und Knoepfe (rest_command) fuer "jetzt pruefen" und "Firmware wechseln".
+# Die Station prueft selbst beim Start und taeglich bei GitHub; HA liest nur ihr Ergebnis.
+
+rest:
+  - resource: http://192.168.178.101/dualboot/info
+    scan_interval: 1800
+    timeout: 10
+    sensor:
+      - name: "Mesh-Station aktive Firmware"
+        unique_id: mesh_station_active_firmware
+        icon: mdi:swap-horizontal
+        value_template: "{{ value_json.running.fw }}"
+      - name: "Mesh-Station Meshtastic Version"
+        unique_id: mesh_station_meshtastic_version
+        icon: mdi:radio-tower
+        value_template: "{{ value_json.updates.versions.meshtastic }}"
+      - name: "Mesh-Station Meshtastic neueste"
+        unique_id: mesh_station_meshtastic_latest
+        icon: mdi:cloud-download
+        value_template: "{{ value_json.updates.latest.meshtastic }}"
+      - name: "Mesh-Station MeshCore Version"
+        unique_id: mesh_station_meshcore_version
+        icon: mdi:radio-tower
+        value_template: "{{ value_json.updates.versions.meshcore }}"
+      - name: "Mesh-Station MeshCore neueste"
+        unique_id: mesh_station_meshcore_latest
+        icon: mdi:cloud-download
+        value_template: "{{ value_json.updates.latest.meshcore }}"
+      - name: "Mesh-Station letzte Update-Pruefung"
+        unique_id: mesh_station_update_checked
+        device_class: timestamp
+        value_template: >
+          {{ as_datetime(value_json.updates.checked) if value_json.updates.checked > 1700000000 else none }}
+    binary_sensor:
+      - name: "Mesh-Station Meshtastic Update"
+        unique_id: mesh_station_meshtastic_update
+        device_class: update
+        value_template: "{{ value_json.updates.update.meshtastic }}"
+      - name: "Mesh-Station MeshCore Update"
+        unique_id: mesh_station_meshcore_update
+        device_class: update
+        value_template: "{{ value_json.updates.update.meshcore }}"
+
+rest_command:
+  mesh_station_check_updates:
+    url: http://192.168.178.101/dualboot/checkupdates
+    method: POST
+  mesh_station_switch_firmware:
+    url: http://192.168.178.101/dualboot
+    method: POST
+
+automation:
+  - id: mesh_station_firmware_update
+    alias: "Mesh-Station: neue offizielle Firmware"
+    mode: queued
+    trigger:
+      - platform: state
+        entity_id:
+          - binary_sensor.mesh_station_meshtastic_update
+          - binary_sensor.mesh_station_meshcore_update
+        to: "on"
+    action:
+      - service: persistent_notification.create
+        data:
+          notification_id: "{{ trigger.entity_id }}"
+          title: "Mesh-Station: neue Firmware"
+          message: >
+            {% if 'meshtastic' in trigger.entity_id %}
+            Meshtastic {{ states('sensor.mesh_station_meshtastic_neueste') }} ist erschienen
+            (laeuft: {{ states('sensor.mesh_station_meshtastic_version') }}).
+            {% else %}
+            MeshCore {{ states('sensor.mesh_station_meshcore_neueste') }} ist erschienen
+            (laeuft: {{ states('sensor.mesh_station_meshcore_version') }}).
+            {% endif %}
+            Das Update muss erst mit den Mesh-Station-Anpassungen gebaut werden.
+      # Optional zusaetzlich aufs Handy (Name des Geraets anpassen, dann die Raute entfernen):
+      # - service: notify.mobile_app_DEIN_HANDY
+      #   data:
+      #     title: "Mesh-Station: neue Firmware"
+      #     message: "Es gibt eine neue offizielle Version, Details in Home Assistant."
