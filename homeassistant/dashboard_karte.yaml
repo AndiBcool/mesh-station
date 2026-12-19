@@ -1,0 +1,46 @@
+# Dashboard-Karte "Mesh-Station Firmware"
+# Dashboard bearbeiten -> Karte hinzufuegen -> ganz unten "Manuell" -> diesen Text einfuegen.
+type: entities
+title: Mesh-Station Firmware
+show_header_toggle: false
+entities:
+  - entity: binary_sensor.mesh_station_erreichbar
+    name: Erreichbar
+  - entity: sensor.mesh_station_aktive_firmware
+    name: Läuft gerade
+  - type: section
+    label: Meshtastic
+  - entity: sensor.mesh_station_meshtastic_version
+    name: Installiert
+  - entity: sensor.mesh_station_meshtastic_neueste
+    name: Neueste offizielle
+  - entity: binary_sensor.mesh_station_meshtastic_update
+    name: Update verfügbar
+  - type: section
+    label: MeshCore
+  - entity: sensor.mesh_station_meshcore_version
+    name: Installiert
+  - entity: sensor.mesh_station_meshcore_neueste
+    name: Neueste offizielle
+  - entity: binary_sensor.mesh_station_meshcore_update
+    name: Update verfügbar
+  - type: section
+  - entity: sensor.mesh_station_letzte_update_pruefung
+    name: Zuletzt geprüft
+    format: relative
+  - type: button
+    name: Jetzt auf Updates prüfen
+    icon: mdi:refresh
+    action_name: Prüfen
+    tap_action:
+      action: perform-action
+      perform_action: rest_command.mesh_station_check_updates
+  - type: button
+    name: Firmware wechseln (Meshtastic ⇄ MeshCore)
+    icon: mdi:swap-horizontal
+    action_name: Wechseln
+    tap_action:
+      action: perform-action
+      perform_action: rest_command.mesh_station_switch_firmware
+      confirmation:
+        text: Station auf die andere Firmware umschalten? Sie ist dann etwa 30 Sekunden nicht erreichbar.

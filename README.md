@@ -155,7 +155,9 @@ GitHub nach der neuesten *stabilen* Version von Meshtastic (Releases ohne „pre
 Code: `shared/MeshStationUpdate.h`, Ergebnis im NVS `meshstation` (beide Firmwares lesen es). Anzeige oben auf beiden
 Webseiten und unter „Neue offizielle Versionen“, sofort prüfen mit `POST /dualboot/checkupdates`, Daten in `GET /dualboot/info`
 (`updates`). Installiert wird nichts automatisch: Eine neue Version muss erst mit den Patches gebaut werden.
-Home Assistant: `homeassistant/mesh_station.yaml` als Paket einbinden (Sensoren, Update-Mitteilung, Knöpfe).
+Home Assistant: `homeassistant/mesh_station.yaml` als Paket einbinden (Sensoren, Update-Mitteilung, Knöpfe);
+bei `packages: !include_dir_merge_named …` stattdessen `mesh_station_merge_named.yaml`. Der Ordner ist relativ zur
+`configuration.yaml` (bei HA im Container: der auf `/config` gemountete Ordner). Fertige Karte: `homeassistant/dashboard_karte.yaml`.
 
 **Eingebaute Update-Wege der Original-Firmwares nicht benutzen:** Der MeshCore-Befehl `start ota` (eigenes WLAN mit
 Upload-Seite) schreibt in den anderen Slot und würde Meshtastic ungeprüft überschreiben. Das Firmware-Update der
