@@ -1,8 +1,8 @@
 diff --git a/src/mesh/http/ContentHandler.cpp b/src/mesh/http/ContentHandler.cpp
-index 7f9fbc405..0fec6a0b4 100644
+index 7f9fbc405..224be6267 100644
 --- a/src/mesh/http/ContentHandler.cpp
 +++ b/src/mesh/http/ContentHandler.cpp
-@@ -3,7 +3,12 @@
+@@ -3,7 +3,15 @@
  #include "PowerFSM.h"
  #include "RadioLibInterface.h"
  #include "airtime.h"
@@ -12,10 +12,13 @@ index 7f9fbc405..0fec6a0b4 100644
 +#if __has_include("DualBoot.h")
 +#include "DualBoot.h"
 +#endif
++#if __has_include("meshstation_webui.h")
++#include "meshstation_webui.h"
++#endif
  #include "mesh/http/ContentHelper.h"
  #include "mesh/http/WebServer.h"
  #include <memory>
-@@ -78,6 +83,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -78,6 +86,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      ResourceNode *nodeAdmin = new ResourceNode("/admin", "GET", &handleAdmin);
  
      ResourceNode *nodeRestart = new ResourceNode("/restart", "POST", &handleRestart);
@@ -25,7 +28,7 @@ index 7f9fbc405..0fec6a0b4 100644
      ResourceNode *nodeFormUpload = new ResourceNode("/upload", "POST", &handleFormUpload);
  
      ResourceNode *nodeJsonScanNetworks = new ResourceNode("/json/scanNetworks", "GET", &handleScanNetworks);
-@@ -94,6 +102,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -94,6 +105,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      secureServer->registerNode(nodeAPIv1FromRadioOptions);
      secureServer->registerNode(nodeAPIv1FromRadio);
      secureServer->registerNode(nodeRestart);
@@ -35,7 +38,7 @@ index 7f9fbc405..0fec6a0b4 100644
      secureServer->registerNode(nodeFormUpload);
      secureServer->registerNode(nodeJsonScanNetworks);
      secureServer->registerNode(nodeJsonFsBrowseStatic);
-@@ -109,6 +120,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -109,6 +123,9 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      insecureServer->registerNode(nodeAPIv1FromRadioOptions);
      insecureServer->registerNode(nodeAPIv1FromRadio);
      insecureServer->registerNode(nodeRestart);
@@ -45,7 +48,33 @@ index 7f9fbc405..0fec6a0b4 100644
      insecureServer->registerNode(nodeFormUpload);
      insecureServer->registerNode(nodeJsonScanNetworks);
      insecureServer->registerNode(nodeJsonFsBrowseStatic);
-@@ -757,6 +771,52 @@ void handleReport(HTTPRequest *req, HTTPResponse *res)
+@@ -427,6 +444,25 @@ void handleStatic(HTTPRequest *req, HTTPResponse *res)
+             filenameGzip = "/static/index.html.gz";
+         }
+ 
++#if __has_include("meshstation_webui.h")
++        // Mesh-Station: die Weboberflaeche steckt in der Firmware und kommt mit jedem Update mit.
++        // Eine per /upload abgelegte Datei bleibt unter /static/index.html erreichbar.
++        if (parameter1 == "" || parameter1 == "index.html") {
++            std::string inm = req->getHeader("If-None-Match");
++            res->setHeader("ETag", MESHSTATION_WEBUI_ETAG);
++            res->setHeader("Cache-Control", "no-cache");
++            if (inm == MESHSTATION_WEBUI_ETAG) {
++                res->setStatusCode(304);
++                return;
++            }
++            res->setHeader("Content-Type", "text/html; charset=utf-8");
++            res->setHeader("Content-Encoding", "gzip");
++            res->setHeader("Content-Length", httpsserver::intToString(MESHSTATION_WEBUI_GZ_LEN));
++            res->write(MESHSTATION_WEBUI_GZ, MESHSTATION_WEBUI_GZ_LEN);
++            return;
++        }
++#endif
++
+         // spiLock covers filesystem calls only: a socket write or a syslog line can need the lock itself on a
+         // shared-bus Ethernet board, and the lock is not recursive.
+         bool exists;
+@@ -757,6 +793,52 @@ void handleReport(HTTPRequest *req, HTTPResponse *res)
      out += jsonNum((int)RadioLibInterface::instance->getChannelNum() + 1);
      out += "}";
  
@@ -98,7 +127,7 @@ index 7f9fbc405..0fec6a0b4 100644
      // wifi
      out += ",\"wifi\":{\"ip\":";
      out += jsonEscape(wifiIP);
-@@ -882,6 +942,96 @@ void handleRestart(HTTPRequest *req, HTTPResponse *res)
+@@ -882,6 +964,96 @@ void handleRestart(HTTPRequest *req, HTTPResponse *res)
      webServerThread->requestRestart = (millis() / 1000) + 5;
  }
  

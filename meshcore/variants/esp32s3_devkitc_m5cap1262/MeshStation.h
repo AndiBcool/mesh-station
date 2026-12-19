@@ -68,9 +68,17 @@ static void msGpsLoop() {
     ms_time_src = "GPS";
     Serial.printf("Mesh-Station: Uhr per GPS gestellt (%u)\n", (unsigned)rtc_clock.getCurrentTime());
   }
-  if (!ms_pos_checked && g->getFixStats().consecutiveFixes >= 10) {
-    ms_pos_checked = true;
-    msSavePosition(false);
+  // Erst nach 60 s durchgehend gueltigem Fix uebernehmen (die Fix-Statistik zaehlt im Dauerbetrieb nicht hoch)
+  static uint32_t valid_since = 0;
+  if (!ms_pos_checked) {
+    if (!g->isValid()) {
+      valid_since = 0;
+    } else if (valid_since == 0) {
+      valid_since = millis() | 1;
+    } else if (millis() - valid_since > 60000UL) {
+      ms_pos_checked = true;
+      msSavePosition(false);
+    }
   }
 }
 
@@ -161,6 +169,12 @@ th{color:var(--dim);font-weight:500;font-size:12px;text-transform:uppercase}
 form{display:flex;gap:8px;margin-top:10px}input{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:8px}
 button{background:var(--acc);color:#04121f;border:0;border-radius:6px;padding:8px 14px;font-weight:600;cursor:pointer}
 button.sec{background:none;border:1px solid var(--line);color:var(--txt)}button.warn{background:none;border:1px solid var(--warn);color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px;margin:0}
+.grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+.grid label.chk{flex-direction:row;align-items:center;gap:8px;font-size:14px;color:var(--txt)}
+.grid input,.grid select{background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:7px;font:inherit;font-size:14px}
+.grid input[type=checkbox]{flex:none;width:18px;height:18px}
+.log{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;max-height:260px;overflow:auto;white-space:pre-wrap;font:13px/1.4 ui-monospace,Consolas,monospace;margin:10px 0 0}
 .empty{color:var(--dim);padding:10px}.btns{display:flex;flex-wrap:wrap;gap:8px}
 </style></head><body>
 <header><div class="dot" id="dot"></div><div><h1 id="name">Mesh-Station</h1><div class="sub" id="hsub">MeshCore Room Server</div></div></header>
@@ -174,6 +188,37 @@ button.sec{background:none;border:1px solid var(--line);color:var(--txt)}button.
 <h2>Funk</h2><div class="cards" id="radio"></div>
 <h2>GPS &amp; Position</h2><div class="cards" id="gps"></div>
 <p class="sub" id="gpsnote"></p>
+<h2>Einstellungen</h2>
+<div class="box">
+<div id="pwwarn" class="sub" style="color:var(--warn);display:none;margin-bottom:8px">&#9888; Das Admin-Passwort ist noch der Standard &bdquo;password&ldquo;. Bitte unten ein eigenes setzen &ndash; damit kann sonst jeder in Funkreichweite die Station fernsteuern.</div>
+<form id="cf" class="grid">
+<label>Name<input id="c_name" maxlength="31"></label>
+<label>Besitzer-Info<input id="c_owner" maxlength="119" placeholder="optional, z. B. Kontakt"></label>
+<label>Admin-Passwort<input id="c_pw" type="password" maxlength="15" placeholder="leer = unver&auml;ndert" autocomplete="new-password"></label>
+<label>Raum-Passwort (G&auml;ste)<input id="c_guest" type="password" maxlength="15" placeholder="leer = unver&auml;ndert" autocomplete="new-password"></label>
+<label>Frequenz (MHz)<input id="c_freq" type="number" step="0.001" min="150" max="2500"></label>
+<label>Bandbreite (kHz)<select id="c_bw"><option>62.5</option><option>125</option><option>250</option><option>500</option></select></label>
+<label>Spreizfaktor<select id="c_sf"><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label>
+<label>Coding Rate<select id="c_cr"><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+<label>Sendeleistung (dBm)<input id="c_tx" type="number" min="-9" max="22"></label>
+<label>Advert alle (min, 0 = aus)<input id="c_advint" type="number" min="0" max="240"></label>
+<label>Flood-Advert alle (h, 0 = aus)<input id="c_fadvint" type="number" min="0" max="168"></label>
+<label>Position im Advert<select id="c_advloc"><option value="none">keine</option><option value="prefs">feste Position</option><option value="share">live vom GPS</option></select></label>
+<label>Breite (Lat)<input id="c_lat" type="number" step="0.000001"></label>
+<label>L&auml;nge (Lon)<input id="c_lon" type="number" step="0.000001"></label>
+<label class="chk"><input type="checkbox" id="c_repeat"> Pakete weiterleiten (Repeater)</label>
+<label class="chk"><input type="checkbox" id="c_gps"> GPS an</label>
+</form>
+<div class="btns" style="margin-top:10px"><button id="csave">Speichern</button><button class="sec" id="creload">Zur&uuml;cksetzen</button></div>
+<p class="sub">&Auml;nderungen an Frequenz, Bandbreite, Spreizfaktor oder Coding Rate gelten erst nach einem Neustart. Alle Ger&auml;te im Netz m&uuml;ssen dieselben Funkwerte haben, sonst h&ouml;ren sie die Station nicht mehr.</p>
+<pre id="clog" class="log" style="display:none"></pre>
+</div>
+<h2>Konsole</h2>
+<div class="box">
+<pre id="con" class="log">MeshCore-Befehle wie per USB oder als Admin in der App, z. B. <b>ver</b>, <b>get radio</b>, <b>neighbors</b>, <b>stats-packets</b>, <b>gps</b>, <b>clock</b>.
+</pre>
+<form id="conf"><input id="conin" placeholder="Befehl eingeben &hellip;" autocomplete="off" spellcheck="false"><button>Senden</button></form>
+</div>
 <h2>Aktionen</h2>
 <div class="box"><div class="btns">
 <button class="sec" id="adv">Advert senden</button>
@@ -263,6 +308,41 @@ $('rb').onclick=async()=>{if(confirm('Station neu starten?')){await fetch('/api/
 $('db').onclick=async()=>{if(!confirm('Zurück zu Meshtastic umschalten?'))return;
  const r=await fetch('/api/dualboot',{method:'POST'});if(!r.ok){alert(await r.text());return}
  $('dot').className='dot';$('hsub').textContent='Wechsle zu Meshtastic … Seite lädt in 30 s neu.';setTimeout(()=>location.reload(),30000)};
+// ---- Einstellungen
+let cfg=null;
+const cli=async c=>{const r=await fetch('/api/cli',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'cmd='+encodeURIComponent(c)});return (r.ok?'':'✖ ')+await r.text()};
+async function loadCfg(){try{cfg=await(await fetch('/api/config')).json();
+ $('c_name').value=cfg.name;$('c_owner').value=cfg.owner;$('c_pw').value='';$('c_guest').value='';
+ $('c_freq').value=cfg.freq.toFixed(3);$('c_bw').value=String(cfg.bw);$('c_sf').value=cfg.sf;$('c_cr').value=cfg.cr;$('c_tx').value=cfg.tx;
+ $('c_advint').value=cfg.adv_int;$('c_fadvint').value=cfg.flood_adv_int;$('c_advloc').value=['none','share','prefs'][cfg.adv_loc]||'prefs';
+ $('c_lat').value=cfg.lat;$('c_lon').value=cfg.lon;$('c_repeat').checked=cfg.repeat;$('c_gps').checked=cfg.gps_en;
+ $('pwwarn').style.display=cfg.admin_default?'':'none'}catch(e){}}
+$('creload').onclick=loadCfg;
+$('csave').onclick=async()=>{if(!cfg)return;const v=id=>$(id).value.trim(),cmds=[];let radio=false;
+ if(v('c_name')!=cfg.name)cmds.push('set name '+v('c_name'));
+ if(v('c_owner')!=cfg.owner)cmds.push('set owner.info '+v('c_owner'));
+ if(v('c_pw'))cmds.push('password '+v('c_pw'));
+ if(v('c_guest'))cmds.push('set guest.password '+v('c_guest'));
+ const f=+v('c_freq'),bw=+v('c_bw'),sf=+v('c_sf'),cr=+v('c_cr');
+ if(Math.abs(f-cfg.freq)>0.0005||bw!=cfg.bw||sf!=cfg.sf||cr!=cfg.cr){radio=true;cmds.push(`set radio ${f},${bw},${sf},${cr}`)}
+ if(+v('c_tx')!=cfg.tx)cmds.push('set tx '+(+v('c_tx')));
+ if(+v('c_advint')!=cfg.adv_int)cmds.push('set advert.interval '+(+v('c_advint')));
+ if(+v('c_fadvint')!=cfg.flood_adv_int)cmds.push('set flood.advert.interval '+(+v('c_fadvint')));
+ if(v('c_advloc')!=(['none','share','prefs'][cfg.adv_loc]))cmds.push('set advert.loc '+v('c_advloc'));
+ if(Math.abs(+v('c_lat')-cfg.lat)>1e-7)cmds.push('set lat '+v('c_lat'));
+ if(Math.abs(+v('c_lon')-cfg.lon)>1e-7)cmds.push('set lon '+v('c_lon'));
+ if($('c_repeat').checked!=cfg.repeat)cmds.push('set repeat '+($('c_repeat').checked?'on':'off'));
+ if($('c_gps').checked!=cfg.gps_en)cmds.push($('c_gps').checked?'gps on':'gps off');
+ if(!cmds.length){alert('Nichts geändert.');return}
+ if(radio&&!confirm('Funkwerte ändern? Die Station hört danach nur noch Geräte mit denselben Werten.'))return;
+ const log=$('clog');log.style.display='';log.textContent='';
+ for(const c of cmds){const shown=c.replace(/^(password |set guest\.password ).*/,'$1••••');log.textContent+=`> ${shown}\n${(await cli(c)).replace(/password now: .*/,'password now: ••••')}\n`}
+ await loadCfg();status();
+ if(radio&&confirm('Funkwerte gespeichert. Jetzt neu starten, damit sie gelten?')){await fetch('/api/reboot',{method:'POST'});$('dot').className='dot'}};
+// ---- Konsole
+$('conf').onsubmit=async e=>{e.preventDefault();const c=$('conin').value.trim();if(!c)return;$('conin').value='';
+ const con=$('con');con.textContent+=`> ${c}\n`;try{con.textContent+=(await cli(c))+'\n'}catch(x){con.textContent+='✖ keine Verbindung\n'}con.scrollTop=con.scrollHeight};
+loadCfg();
 status();posts();setInterval(status,5000);setInterval(posts,10000);
 </script></body></html>)HTML";
 
@@ -363,6 +443,42 @@ static void msSetupWeb() {
   ms_web.on("/api/advert", HTTP_POST, []() {
     the_mesh.sendSelfAdvertisement(500, true);
     ms_web.send(200, "text/plain", "ok");
+  });
+  // Einstellungen lesen (Passwoerter werden nicht ausgegeben)
+  ms_web.on("/api/config", HTTP_GET, []() {
+    NodePrefs* p = the_mesh.getNodePrefs();
+    String o;
+    o.reserve(600);
+    o += "{\"name\":"; msJsonStr(o, p->node_name);
+    o += ",\"owner\":"; msJsonStr(o, p->owner_info);
+    char buf[300];
+    snprintf(buf, sizeof(buf),
+             ",\"lat\":%.6f,\"lon\":%.6f,\"freq\":%.3f,\"bw\":%g,\"sf\":%u,\"cr\":%u,\"tx\":%d,\"repeat\":%s,"
+             "\"adv_loc\":%u,\"adv_int\":%u,\"flood_adv_int\":%u,\"gps_en\":%s,\"admin_default\":%s,\"guest_default\":%s}",
+             p->node_lat, p->node_lon, p->freq, p->bw, p->sf, p->cr, p->tx_power_dbm, p->disable_fwd ? "false" : "true",
+             p->advert_loc_policy, (unsigned)p->advert_interval * 2, (unsigned)p->flood_advert_interval,
+             p->gps_enabled ? "true" : "false", strcmp(p->password, "password") == 0 ? "true" : "false",
+             strcmp(p->guest_password, "hello") == 0 ? "true" : "false");
+    o += buf;
+    ms_web.send(200, "application/json", o);
+  });
+  // Ein MeshCore-Befehl wie an der USB-Konsole; Antwort als Text
+  ms_web.on("/api/cli", HTTP_POST, []() {
+    String c = ms_web.arg("cmd");
+    c.trim();
+    if (c.length() == 0 || c.length() > 180) { ms_web.send(400, "text/plain; charset=utf-8", "Befehl fehlt oder zu lang"); return; }
+    // Gefaehrliches nur per USB: Dateisystem loeschen, Schluessel setzen, eingebautes OTA (wuerde Meshtastic ueberschreiben)
+    if (c == "erase" || c.startsWith("start ota") || c.startsWith("set prv.key") || c.startsWith("get prv.key")) {
+      ms_web.send(403, "text/plain; charset=utf-8", "Dieser Befehl ist ueber die Webseite gesperrt (nur per USB).");
+      return;
+    }
+    char cmd[192], reply[512];
+    strncpy(cmd, c.c_str(), sizeof(cmd) - 1);
+    cmd[sizeof(cmd) - 1] = 0;
+    reply[0] = 0;
+    the_mesh.handleCommand(0, cmd, reply);
+    Serial.printf("Mesh-Station: Web-Befehl \"%s\" -> %s\n", c.c_str(), reply);
+    ms_web.send(200, "text/plain; charset=utf-8", reply[0] ? reply : "(keine Antwort)");
   });
   ms_web.on("/api/gps/setloc", HTTP_POST, []() {
     if (msSavePosition(true)) ms_web.send(200, "text/plain; charset=utf-8", "Position gespeichert, Advert folgt");

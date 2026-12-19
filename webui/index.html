@@ -115,6 +115,11 @@ tr.det td{background:var(--bg);padding:10px 14px}
        <button class="sec" id="dualbootbtn">Auf MeshCore umschalten</button></p>
     <p class="sub">Unter MeshCore ist die Station unter derselben Adresse mit einer eigenen MeshCore-Seite erreichbar,
        dort gibt es den Knopf „Zurück zu Meshtastic“. Alternativ in der MeshCore-App als Admin den Befehl <code>dualboot</code> senden.</p>
+    <h2>Einstellungen</h2>
+    <p class="sub">Alle Meshtastic-Einstellungen (Name, Rolle, Kanäle, Funk, Position, Display, WLAN) gehen ohne USB mit der
+       <b>Meshtastic-App über WLAN</b>: in der App „+“ → Netzwerk/IP → <code id="selfip">diese Adresse</code>.
+       Bluetooth ist aus, solange das WLAN an ist. Vorsicht beim WLAN ändern: Mit falschen Daten ist die Station nur noch per USB erreichbar.
+       Die MeshCore-Einstellungen findest du auf der MeshCore-Seite (nach dem Umschalten).</p>
     <h2>MeshCore aktualisieren (per WLAN)</h2>
     <p class="sub" id="fwinfo">…</p>
     <form id="otaform" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
@@ -535,6 +540,7 @@ document.getElementById('otaform').onsubmit = e => {
 
 // ---------------------------------------------------------------- Start
 loadFwInfo();
+document.getElementById('selfip').textContent = location.hostname || 'IP der Station';
 renderAll();
 wantConfig().then(pump);
 setInterval(pump, 1500);

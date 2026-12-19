@@ -134,9 +134,14 @@ Beitrag schreiben, Advert, Neustart und Umschalten. Uhrzeit per NTP oder GPS. Da
 
 **GPS unter MeshCore:** Der GPS-Code ist über `sensor_base` schon in der Firmware, in MeshCore aber ab Werk aus. MeshStation.h schaltet
 ihn beim ersten Start mit erkanntem GPS einmal ein (NVS-Merker `meshstation/mcgps`; `gps off` per CLI bleibt danach bestehen).
-Nach 10 Fixes in Folge wird die Position einmal als feste Stationsposition gespeichert (wie `gps setloc`, nur wenn noch keine gesetzt ist)
+Nach 60 s durchgehend gültigem Fix wird die Position einmal als feste Stationsposition gespeichert (wie `gps setloc`, nur wenn noch keine gesetzt ist)
 und ein Advert gesendet. Adverts enthalten damit die Position (Modus `prefs`); ohne Position: `gps advert none`.
 Webseite: Abschnitt „GPS & Position“ und Knopf „GPS-Position übernehmen“ (`POST /api/gps/setloc`).
+
+**MeshCore-Einstellungen per Webseite:** Formular für Name, Besitzer-Info, Admin- und Raum-Passwort, Funkwerte,
+Sendeleistung, Advert-Intervalle und -Position, Koordinaten, Weiterleiten und GPS, dazu eine Konsole für jeden MeshCore-Befehl.
+Beides nutzt die normalen CLI-Befehle (`POST /api/cli`, Feld `cmd`; `GET /api/config` liefert die Werte ohne Passwörter).
+Über die Webseite gesperrt (nur per USB): `erase`, `start ota`, `set/get prv.key`.
 
 **Meshtastic `/json/report`** liefert zusätzlich `mesh` (Paketzähler, Rauschen, Knoten online) und `store_forward`
 (`meshtastic/patches/meshstation-web.patch`).
@@ -212,7 +217,9 @@ Die Station läuft in der Firmware weiter, in der sie zuletzt war, auch nach ein
 - Mit WLAN ist Bluetooth aus, und die Station geht nie in den Schlafmodus.
 - **Eigene Weboberfläche:** `http://<IP der Station>/` (z. B. http://192.168.178.101/) mit Nachrichten
   (lesen/senden, Kanal und Direktnachrichten), Knotenliste und Stationsstatus.
-  Quelle: `webui/index.html` (eine Datei, keine externen Abhängigkeiten). Hochladen ohne Flashen, Einstellungen bleiben:
-  `gzip -9 -k -f webui/index.html` und dann `curl -F "file=@webui/index.html.gz;filename=index.html.gz" http://<IP>/upload`.
+  Quelle: `webui/index.html` (eine Datei, keine externen Abhängigkeiten). **Die Seite steckt in der Firmware**
+  und kommt mit jedem Update mit: nach jeder Änderung `python webui/embed_webui.py` (erzeugt
+  `meshtastic/variants/.../meshstation_webui.h` und `webui/index.html.gz`), dann Meshtastic bauen.
+  Eine per `/upload` abgelegte Datei bleibt unter `/static/index.html` erreichbar (zum Ausprobieren ohne Flashen).
   Lokal testen: Seite mit `?host=<IP>` öffnen. Nur ein Browser-Tab gleichzeitig, die Station hat nur eine Web-Schnittstelle.
-- Wird das Meshtastic-Dateisystem neu geflasht (`-Erase`), ist die Seite weg und muss neu hochgeladen werden.
+- **Meshtastic-Einstellungen ohne USB:** Meshtastic-App über WLAN verbinden („+“ → Netzwerk/IP → Adresse der Station).
