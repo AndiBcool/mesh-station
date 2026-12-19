@@ -61,8 +61,9 @@ OLED: **SDA = GPIO1, SCL = GPIO2**, VCC = 3V3, GND.
 
 ## Schnellstart
 
-1. **Flashen** (Erstinstallation, löscht alles) mit den Dateien aus dem neuesten [Release](../../releases) und
-   [esptool](https://github.com/espressif/esptool):
+1. **Flashen** mit dem **[Webflasher](https://andibcool.github.io/mesh-station/)** (Chrome oder Edge am Computer,
+   Board am Anschluss UART/COM; bei der Erstinstallation *löschen* wählen). Oder mit den Dateien aus dem neuesten [Release](../../releases) und
+   [esptool](https://github.com/espressif/esptool) (löscht alles):
    ```
    esptool --chip esp32s3 --port <PORT> --baud 921600 write_flash --erase-all \
      0x0 meshtastic-<version>-meshstation-factory-usb.bin \
@@ -203,6 +204,8 @@ MeshCore **nicht** mit `pio run -t upload` flashen: Das schreibt MeshCore in Slo
   in beide Variantenordner kopieren.
 - Weitere MeshCore-Builds: `DevKitC_Cap1262_repeater`, `DevKitC_Cap1262_companion_radio_ble`,
   `DevKitC_Cap1262_companion_radio_usb` (Webseite und WLAN nur beim Room Server).
+- Der Webflasher (`webflasher/`) wird von `.github/workflows/webflasher.yml` bei jedem veröffentlichten Release auf
+  GitHub Pages gestellt, mit den Release-Dateien `meshtastic-*-factory-usb.bin` und `meshcore-*-update.bin`.
 - Windows: Lange Pfade und Leerzeichen machen Probleme – kurzen `PLATFORMIO_CORE_DIR` (z. B. `D:\pio`) und einen
   Projektpfad ohne Leerzeichen (oder eine Junction) verwenden, aus PowerShell bauen.
 

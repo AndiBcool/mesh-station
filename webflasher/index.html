@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Copyright (c) 2026 AndiBcool (Mesh-Station) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh-Station Web Flasher</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { --bg:#0f1419; --card:#182029; --line:#2a3542; --text:#e6edf3; --muted:#9aa7b4; --accent:#4cc38a; --warn:#f0b429; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:28px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+  h1 { margin:0 0 4px; font-size:28px; }
+  .sub { color:var(--muted); margin:0; }
+  .lang button { background:none; border:1px solid var(--line); color:var(--muted); padding:4px 10px; border-radius:6px; cursor:pointer; font:inherit; font-size:14px; }
+  .lang button.on { color:var(--text); border-color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px 22px; margin-top:20px; }
+  .card h2 { margin:0 0 10px; font-size:19px; }
+  ol, ul { margin:0; padding-left:22px; }
+  li { margin:6px 0; }
+  .warn { border-color:var(--warn); }
+  .warn strong { color:var(--warn); }
+  .install { text-align:center; padding:26px 22px; }
+  .version { color:var(--muted); font-size:14px; margin-top:12px; }
+  esp-web-install-button button[slot="activate"] { background:var(--accent); color:#06281a; border:0; border-radius:8px; padding:12px 26px; font:600 17px system-ui,sans-serif; cursor:pointer; }
+  .unsupported, .notallowed { color:var(--warn); }
+  code { background:#0b1016; padding:1px 5px; border-radius:4px; font-size:14px; }
+  a { color:var(--accent); }
+  footer { color:var(--muted); font-size:13px; margin-top:30px; }
+  [data-lang] { display:none; }
+  body.en [data-lang="en"], body.de [data-lang="de"] { display:revert; }
+</style>
+</head>
+<body class="en">
+<main>
+  <header>
+    <div>
+      <h1>Mesh-Station</h1>
+      <p class="sub" data-lang="en">Web flasher – Meshtastic + MeshCore dual boot for ESP32-S3-DevKitC-1 (N16R8) with M5Stack Cap LoRa-1262</p>
+      <p class="sub" data-lang="de">Webflasher – Dual-Boot Meshtastic + MeshCore für ESP32-S3-DevKitC-1 (N16R8) mit M5Stack Cap LoRa-1262</p>
+    </div>
+    <div class="lang"><button id="b-en" class="on" type="button">EN</button> <button id="b-de" type="button">DE</button></div>
+  </header>
+
+  <section class="card warn">
+    <p data-lang="en"><strong>Attach the LoRa antenna before connecting the board.</strong> Running the SX1262 without an antenna can damage it.</p>
+    <p data-lang="de"><strong>Vor dem Anschließen die LoRa-Antenne anschrauben.</strong> Ohne Antenne kann das SX1262 beschädigt werden.</p>
+  </section>
+
+  <section class="card install">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate" type="button"><span data-lang="en">Install Mesh-Station</span><span data-lang="de">Mesh-Station installieren</span></button>
+      <span slot="unsupported" class="unsupported">
+        <span data-lang="en">Your browser does not support Web Serial. Please use Chrome or Edge on a desktop computer.</span>
+        <span data-lang="de">Dein Browser kann kein Web Serial. Bitte Chrome oder Edge am Computer verwenden.</span>
+      </span>
+      <span slot="not-allowed" class="notallowed">
+        <span data-lang="en">The page must be opened via https.</span>
+        <span data-lang="de">Die Seite muss über https geöffnet werden.</span>
+      </span>
+    </esp-web-install-button>
+    <div class="version"><span data-lang="en">Version</span><span data-lang="de">Version</span> <span id="ver">–</span></div>
+  </section>
+
+  <section class="card">
+    <h2 data-lang="en">How to install</h2>
+    <h2 data-lang="de">So geht's</h2>
+    <ol data-lang="en">
+      <li>Use <b>Chrome or Edge</b> on Windows, macOS or Linux.</li>
+      <li>Connect the board with a data USB cable to the port labelled <b>UART / COM</b> (CP2102). On Windows you may need the
+        <a href="https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">CP210x driver</a>.</li>
+      <li>Click <b>Install Mesh-Station</b> and select the serial port.</li>
+      <li>First installation: choose <b>erase device</b>. For an update without losing settings, do not erase.</li>
+      <li>If the connection fails: hold <b>BOOT</b>, press <b>RESET</b> (EN), release BOOT, then try again.</li>
+    </ol>
+    <ol data-lang="de">
+      <li><b>Chrome oder Edge</b> unter Windows, macOS oder Linux verwenden.</li>
+      <li>Das Board mit einem USB-Datenkabel am Anschluss <b>UART / COM</b> (CP2102) anstecken. Unter Windows wird evtl. der
+        <a href="https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">CP210x-Treiber</a> gebraucht.</li>
+      <li><b>Mesh-Station installieren</b> klicken und den seriellen Anschluss auswählen.</li>
+      <li>Erstinstallation: <b>Gerät löschen</b> (erase) wählen. Für ein Update ohne Verlust der Einstellungen nicht löschen.</li>
+      <li>Klappt die Verbindung nicht: <b>BOOT</b> halten, <b>RESET</b> (EN) drücken, BOOT loslassen, erneut versuchen.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2 data-lang="en">After installing</h2>
+    <h2 data-lang="de">Nach der Installation</h2>
+    <ul data-lang="en">
+      <li>The station starts in <b>Meshtastic</b>. Connect with the Meshtastic app via Bluetooth, set the region if needed and enter your 2.4&nbsp;GHz Wi-Fi.</li>
+      <li>Open <code>http://&lt;station IP&gt;/</code> in your browser.</li>
+      <li>Switch to MeshCore once and change the MeshCore <b>admin password</b> (default <code>password</code>) and room password (default <code>hello</code>).</li>
+      <li>Later updates can be done over Wi-Fi from the station's web pages.</li>
+    </ul>
+    <ul data-lang="de">
+      <li>Die Station startet in <b>Meshtastic</b>. Mit der Meshtastic-App per Bluetooth verbinden, ggf. die Region setzen und das 2,4-GHz-WLAN eintragen.</li>
+      <li><code>http://&lt;IP der Station&gt;/</code> im Browser öffnen.</li>
+      <li>Einmal zu MeshCore wechseln und das MeshCore-<b>Admin-Passwort</b> (Standard <code>password</code>) und das Raum-Passwort (Standard <code>hello</code>) ändern.</li>
+      <li>Spätere Updates gehen per WLAN über die Webseiten der Station.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span data-lang="en">Source, documentation and license (GPL-3.0):</span>
+    <span data-lang="de">Quellcode, Anleitung und Lizenz (GPL-3.0):</span>
+    <a href="https://github.com/AndiBcool/mesh-station">github.com/AndiBcool/mesh-station</a>.
+    <span data-lang="en">Independent hobby project, not affiliated with Meshtastic LLC, the MeshCore project or M5Stack.</span>
+    <span data-lang="de">Unabhängiges Hobbyprojekt, gehört nicht zu Meshtastic LLC, dem MeshCore-Projekt oder M5Stack.</span>
+  </footer>
+</main>
+<script>
+  const setLang = l => {
+    document.body.className = l;
+    document.documentElement.lang = l;
+    document.getElementById('b-en').classList.toggle('on', l === 'en');
+    document.getElementById('b-de').classList.toggle('on', l === 'de');
+    try { localStorage.setItem('lang', l); } catch (e) {}
+  };
+  document.getElementById('b-en').onclick = () => setLang('en');
+  document.getElementById('b-de').onclick = () => setLang('de');
+  let saved = null;
+  try { saved = localStorage.getItem('lang'); } catch (e) {}
+  setLang(saved || ((navigator.language || '').toLowerCase().startsWith('de') ? 'de' : 'en'));
+  fetch('manifest.json').then(r => r.json()).then(m => { document.getElementById('ver').textContent = m.version; }).catch(() => {});
+</script>
+</body>
+</html>

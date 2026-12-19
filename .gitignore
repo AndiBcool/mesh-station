@@ -9,6 +9,8 @@
 !/LICENSES/
 !/LICENSING.md
 !/docs/
+!/webflasher/
+!/.github/
 !/flash-dualboot.ps1
 !/wlan-einrichten.ps1
 !/meshtastic/
@@ -19,3 +21,6 @@
 
 # Logs koennen WLAN-Namen u. Ae. enthalten
 *.log
+
+# alte lokale Firmware-Kopien, nicht versionieren
+/webflasher/bin/

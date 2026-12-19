@@ -61,8 +61,9 @@ OLED: **SDA = GPIO1, SCL = GPIO2**, VCC = 3V3, GND.
 
 ## Quick start
 
-1. **Flash** (first installation, erases everything), using the files from the latest
-   [release](../../releases) and [esptool](https://github.com/espressif/esptool):
+1. **Flash** with the **[web flasher](https://andibcool.github.io/mesh-station/)** (Chrome or Edge on a desktop
+   computer, board on the UART/COM port; choose *erase* for the first installation). Or with the files from the latest
+   [release](../../releases) and [esptool](https://github.com/espressif/esptool) (erases everything):
    ```
    esptool --chip esp32s3 --port <PORT> --baud 921600 write_flash --erase-all \
      0x0 meshtastic-<version>-meshstation-factory-usb.bin \
@@ -213,6 +214,10 @@ overwrite Meshtastic.
   variant folders after a change.
 - Other MeshCore builds: `DevKitC_Cap1262_repeater`, `DevKitC_Cap1262_companion_radio_ble`,
   `DevKitC_Cap1262_companion_radio_usb` (web page and Wi-Fi only in the room server).
+- The web flasher (`webflasher/`) is published to GitHub Pages by `.github/workflows/webflasher.yml` whenever a
+  release is published; it uses the release's `meshtastic-*-factory-usb.bin` and `meshcore-*-update.bin`.
+  Local test: `python webflasher/make_manifest.py <dir with the .bin files> site v1.2.0`, then serve `site/` on
+  `localhost`.
 - Windows: long paths and spaces in paths cause trouble – use a short `PLATFORMIO_CORE_DIR` (e.g. `D:\pio`) and a
   project path without spaces (or a junction), and build from PowerShell.
 
