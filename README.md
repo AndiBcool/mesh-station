@@ -8,7 +8,10 @@ Mesh-Station turns an ESP32-S3-DevKitC-1 (N16R8) and an M5Stack Cap LoRa-1262 (S
 always-on home station. Both firmwares live in the flash at the same time; you switch between them with a
 button, a web page or Home Assistant. Day to day it runs Meshtastic, MeshCore is there as an option.
 
-<!-- Photos will be added in docs/images/ -->
+<p align="center">
+  <img src="docs/images/station-display.jpg" alt="Mesh-Station with OLED display showing the Meshtastic status screen" width="380">
+  <img src="docs/images/station-wiring.jpg" alt="ESP32-S3-DevKitC-1 wired to the M5Stack Cap LoRa-1262 in a small clear case" width="500">
+</p>
 
 ## Features
 
@@ -97,7 +100,11 @@ The station always starts the firmware it was running last, also after a power c
 
 ### Web pages
 
-The web pages are in German for now.
+The web pages are in German for now. Screenshots with example data:
+
+| Meshtastic – station tab | MeshCore – room server |
+|---|---|
+| ![Meshtastic web page, station tab](docs/images/web-meshtastic.jpg) | ![MeshCore web page](docs/images/web-meshcore.jpg) |
 
 
 - **Meshtastic**: messages (channel and direct), node list, radio and mesh statistics, Store & Forward status,
@@ -147,6 +154,8 @@ Nothing is installed automatically – a new upstream version has to be built wi
 Use `mesh_station.yaml` with `packages: !include_dir_named ...` and `mesh_station_merge_named.yaml` with
 `!include_dir_merge_named ...`. Replace `192.168.178.101` with your station's address. Assign the entities to an
 area to get a tile on the default dashboard, or use `homeassistant/dashboard_karte.yaml` as a manual card.
+
+<img src="docs/images/ha-area.jpg" alt="Home Assistant area with Mesh-Station sensors and buttons" width="400">
 
 ### Location privacy
 

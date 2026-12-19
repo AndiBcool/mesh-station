@@ -8,7 +8,10 @@ Mesh-Station macht aus einem ESP32-S3-DevKitC-1 (N16R8) und einer M5Stack Cap Lo
 dauerhaft laufende Heimstation. Beide Firmwares liegen gleichzeitig im Flash; umgeschaltet wird per Taste,
 Webseite oder Home Assistant. Im Alltag läuft Meshtastic, MeshCore steht als Option bereit.
 
-<!-- Fotos folgen in docs/images/ -->
+<p align="center">
+  <img src="docs/images/station-display.jpg" alt="Mesh-Station mit OLED-Display, das den Meshtastic-Status zeigt" width="380">
+  <img src="docs/images/station-wiring.jpg" alt="ESP32-S3-DevKitC-1, verkabelt mit der M5Stack Cap LoRa-1262 in einer kleinen durchsichtigen Box" width="500">
+</p>
 
 ## Funktionen
 
@@ -97,6 +100,12 @@ Die Station startet immer die zuletzt laufende Firmware, auch nach einem Stromau
 
 ### Webseiten
 
+Screenshots mit Beispieldaten:
+
+| Meshtastic – Reiter Station | MeshCore – Room Server |
+|---|---|
+| ![Meshtastic-Webseite, Reiter Station](docs/images/web-meshtastic.jpg) | ![MeshCore-Webseite](docs/images/web-meshcore.jpg) |
+
 - **Meshtastic**: Nachrichten (Kanal und Direkt), Knotenliste, Funk- und Mesh-Statistik, Store & Forward,
   Reiter *Station* mit Firmware-Wechsel und MeshCore-Update. Die Seite steckt in der Firmware
   (`webui/index.html` → `meshstation_webui.h`). Einstellungen macht man in der Meshtastic-App per WLAN
@@ -146,6 +155,8 @@ erst mit den Patches gebaut werden.
 `!include_dir_merge_named ...`. Der Paket-Ordner gilt relativ zur `configuration.yaml`. `192.168.178.101` durch die
 Adresse deiner Station ersetzen. Die Entitäten einem Bereich zuweisen, dann erscheinen sie als Kachel auf der
 Standard-Übersicht; alternativ `homeassistant/dashboard_karte.yaml` als manuelle Karte.
+
+<img src="docs/images/ha-area.jpg" alt="Home-Assistant-Bereich mit den Mesh-Station-Sensoren und Knöpfen" width="400">
 
 ### Standort und Privatsphäre
 
