@@ -22,9 +22,10 @@ Webseite oder Home Assistant. Im Alltag läuft Meshtastic, MeshCore steht als Op
   bei MeshCore Einstellungsformular und Konsole
 - **Firmware-Update per WLAN**: jede Firmware schreibt die jeweils *andere* in ihren Slot
 - **Hinweis auf neue offizielle stabile Versionen** von Meshtastic und MeshCore (beim Start und täglich)
+- **Optionales Passwort** für Umschalten, Updates und MeshCore-Einstellungen, gilt für beide Firmwares
 - **GPS** in beiden Firmwares, OLED-Display dauerhaft an
-- **Home-Assistant-Paket**: aktive Firmware, Versionen, Update-Sensoren, Erreichbarkeit, Knöpfe für
-  „Auf Updates prüfen“ und „Firmware wechseln“
+- **Home-Assistant-Paket**: aktive Firmware, Versionen, Update-Sensoren, Erreichbarkeit, Funkwerte,
+  Mitteilung bei neuen Nachrichten, Knöpfe für   „Auf Updates prüfen“ und „Firmware wechseln“
 
 ## Hardware
 
@@ -76,7 +77,7 @@ OLED: **SDA = GPIO1, SCL = GPIO2**, VCC = 3V3, GND.
 2. **WLAN**: Zuerst startet Meshtastic. WLAN (2,4 GHz) in der Meshtastic-App per Bluetooth eintragen, oder per USB mit
    `wlan-einrichten.ps1` (Windows) bzw. `meshtastic --set network.wifi_enabled true --set network.wifi_ssid ... --set network.wifi_psk ...`.
    Meshtastic gibt die WLAN-Daten automatisch an MeshCore weiter.
-3. `http://<IP der Station>/` öffnen.
+3. `http://mesh-station.local/` oder `http://<IP der Station>/` öffnen (der Name gilt für beide Firmwares).
 4. Falls nötig die **Region** in der Meshtastic-App setzen (`EU_868` wird beim ersten Start gesetzt, wenn keine eingestellt ist).
 5. Einmal zu MeshCore wechseln und auf der MeshCore-Webseite unter *Einstellungen* das **Admin-Passwort**
    (Standard `password`) und das Raum-Passwort (Standard `hello`) ändern.
@@ -89,7 +90,8 @@ Store-&-Forward-Server mit Heartbeat. Was du danach in der App änderst, bleibt.
 ### Firmware wechseln
 
 - **Webseite**: Meshtastic-Seite, Reiter *Station* → „Auf MeshCore umschalten“; MeshCore-Seite → „Zurück zu Meshtastic“.
-- **HTTP**: `curl -X POST http://<IP>/dualboot` (auf beiden Firmwares).
+- **HTTP**: `curl -X POST http://<IP>/dualboot` (auf beiden Firmwares; mit Passwort zusätzlich
+  `-H "X-Station-Password: <Passwort>"`).
 - **Taste**: Nach dem Einschalten leuchtet die RGB-LED 2 s blau. In dieser Zeit BOOT 1 s halten → LED wird violett,
   das Board startet die andere Firmware. Dreimal rot: der andere Slot ist leer. BOOT nicht schon beim Einstecken
   halten (Download-Modus).
@@ -100,6 +102,7 @@ Die Station startet immer die zuletzt laufende Firmware, auch nach einem Stromau
 
 ### Webseiten
 
+Die Sprache richtet sich nach dem Browser (Deutsch oder Englisch), umschalten geht oben mit dem Knopf **DE/EN**.
 Screenshots mit Beispieldaten:
 
 | Meshtastic – Reiter Station | MeshCore – Room Server |
@@ -115,7 +118,12 @@ Screenshots mit Beispieldaten:
   Einstellungsformular (Name, Passwörter, Funk, Sendeleistung, Advert-Intervalle und -Position, Weiterleiten, GPS)
   und eine Konsole für MeshCore-Befehle. Über die Webseite gesperrt (nur per USB): `erase`, `start ota`, `set/get prv.key`.
 
-Die Webseiten haben **kein Passwort**: Sie sind nur fürs Heimnetz gedacht. Nicht ins Internet freigeben.
+**Passwort (optional)**: auf einer der beiden Webseiten unter *Passwort für die Webseiten* setzen (6 bis 32 Zeichen).
+Es schützt in beiden Firmwares Umschalten, Neustart, Firmware- und Datei-Upload sowie MeshCore-Einstellungen und
+-Konsole. Nachrichten und Status bleiben lesbar, Beiträge schreiben geht weiter, und die Verbindung der Meshtastic-App
+(Port 4403 und `/api/v1`) ist **nicht** geschützt. Das Passwort geht unverschlüsselt über http, die Seiten sind also
+weiterhin nur fürs Heimnetz gedacht: nicht ins Internet freigeben. Vergessen? `webpw clear` auf der USB-Konsole von
+MeshCore oder als MeshCore-Admin in der App senden.
 
 ### Firmware-Update per WLAN
 
@@ -129,7 +137,7 @@ Jede Firmware schreibt die jeweils *andere* in ihren Slot, die laufende bleibt u
 Beide aktualisieren: auf Meshtastic MeshCore hochladen und danach umschalten lassen, dann auf MeshCore Meshtastic hochladen.
 Vor dem Schreiben wird geprüft, ob es ein ESP32-S3-App-Image der richtigen Firmware ist. Bricht der Upload ab, wird
 der Slotanfang gelöscht; diese Firmware ist dann leer, bis sie erneut hochgeladen ist. Einstellungen bleiben erhalten.
-Kommandozeile: `curl -H "Expect:" -F "file=@firmware.bin" "http://<IP>/dualboot/ota?switch=1"`, Info: `GET /dualboot/info`.
+Kommandozeile: `curl -H "Expect:" -F "file=@firmware.bin" "http://<IP>/dualboot/ota?switch=1"` (mit Passwort zusätzlich `-H "X-Station-Password: ..."`), Info: `GET /dualboot/info`.
 
 **Die eingebauten Update-Wege der Original-Firmwares nicht benutzen**: MeshCores `start ota` würde Meshtastic
 ungeprüft überschreiben, und das Firmware-Update der Meshtastic-Apps braucht einen Meshtastic-OTA-Loader in `app1`,
@@ -148,12 +156,14 @@ erst mit den Patches gebaut werden.
 `homeassistant/mesh_station.yaml` ist ein [Paket](https://www.home-assistant.io/docs/configuration/packages/):
 
 - Sensoren für aktive Firmware, installierte und neueste Versionen, letzte Prüfung, Erreichbarkeit (Abfrage alle 2 min)
+- Knoten online, Kanalbelegung, eigene Sendezeit, gespeicherte Nachrichten, WLAN-Signal (aus `GET /dualboot/info`)
+- letzte empfangene Textnachricht (`GET /dualboot/message`) mit Mitteilung bei jeder neuen
 - Update-Sensoren mit Mitteilung, dazu eine Mitteilung, wenn die Station 10 min nicht erreichbar ist
 - Skripte „Auf Updates prüfen“ und „Firmware wechseln“
 
 `mesh_station.yaml` für `packages: !include_dir_named ...`, `mesh_station_merge_named.yaml` für
 `!include_dir_merge_named ...`. Der Paket-Ordner gilt relativ zur `configuration.yaml`. `192.168.178.101` durch die
-Adresse deiner Station ersetzen. Die Entitäten einem Bereich zuweisen, dann erscheinen sie als Kachel auf der
+Adresse deiner Station ersetzen. Hat die Station ein Passwort, es bei `X-Station-Password` eintragen. Die Entitäten einem Bereich zuweisen, dann erscheinen sie als Kachel auf der
 Standard-Übersicht; alternativ `homeassistant/dashboard_karte.yaml` als manuelle Karte.
 
 <img src="docs/images/ha-area.jpg" alt="Home-Assistant-Bereich mit den Mesh-Station-Sensoren und Knöpfen" width="400">
@@ -211,7 +221,7 @@ Die Klone heißen `firmware/` und `MeshCore-firmware/` neben den Dateien dieses 
 MeshCore **nicht** mit `pio run -t upload` flashen: Das schreibt MeshCore in Slot `app0` und überschreibt Meshtastic.
 
 - Nach Änderungen an `webui/index.html`: `python webui/embed_webui.py`, dann Meshtastic bauen.
-- `shared/` enthält die maßgeblichen `DualBoot.h`, `MeshStationUpdate.h` und die Partitionstabelle; nach Änderungen
+- `shared/` enthält die maßgeblichen `DualBoot.h`, `MeshStationUpdate.h`, `MeshStationAuth.h` und die Partitionstabelle; nach Änderungen
   in beide Variantenordner kopieren.
 - Weitere MeshCore-Builds: `DevKitC_Cap1262_repeater`, `DevKitC_Cap1262_companion_radio_ble`,
   `DevKitC_Cap1262_companion_radio_usb` (Webseite und WLAN nur beim Room Server).

@@ -1,11 +1,12 @@
 diff --git a/src/mesh/http/ContentHandler.cpp b/src/mesh/http/ContentHandler.cpp
-index 7f9fbc405..1915b408f 100644
+index 7f9fbc405..7a7f43729 100644
 --- a/src/mesh/http/ContentHandler.cpp
 +++ b/src/mesh/http/ContentHandler.cpp
-@@ -3,7 +3,18 @@
+@@ -3,7 +3,24 @@
  #include "PowerFSM.h"
  #include "RadioLibInterface.h"
  #include "airtime.h"
++#include "mesh/Channels.h"
 +#include "mesh/Router.h"
 +#include "modules/StoreForwardModule.h"
  #include "main.h"
@@ -15,13 +16,18 @@ index 7f9fbc405..1915b408f 100644
 +#if __has_include("MeshStationUpdate.h")
 +#include "MeshStationUpdate.h"
 +#endif
++#if __has_include("MeshStationAuth.h")
++#include "MeshStationAuth.h"
++#include <WiFi.h>
++#define MESHSTATION_AUTH 1
++#endif
 +#if __has_include("meshstation_webui.h")
 +#include "meshstation_webui.h"
 +#endif
  #include "mesh/http/ContentHelper.h"
  #include "mesh/http/WebServer.h"
  #include <memory>
-@@ -78,6 +89,10 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -78,6 +95,13 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      ResourceNode *nodeAdmin = new ResourceNode("/admin", "GET", &handleAdmin);
  
      ResourceNode *nodeRestart = new ResourceNode("/restart", "POST", &handleRestart);
@@ -29,10 +35,13 @@ index 7f9fbc405..1915b408f 100644
 +    ResourceNode *nodeDualBootInfo = new ResourceNode("/dualboot/info", "GET", &handleDualBootInfo);
 +    ResourceNode *nodeDualBootOta = new ResourceNode("/dualboot/ota", "POST", &handleDualBootOta);
 +    ResourceNode *nodeDualBootCheck = new ResourceNode("/dualboot/checkupdates", "POST", &handleDualBootCheck);
++    ResourceNode *nodeStationMessage = new ResourceNode("/dualboot/message", "GET", &handleStationMessage);
++    ResourceNode *nodeStationAuth = new ResourceNode("/dualboot/auth", "POST", &handleStationAuth);
++    ResourceNode *nodeStationPassword = new ResourceNode("/dualboot/password", "POST", &handleStationPassword);
      ResourceNode *nodeFormUpload = new ResourceNode("/upload", "POST", &handleFormUpload);
  
      ResourceNode *nodeJsonScanNetworks = new ResourceNode("/json/scanNetworks", "GET", &handleScanNetworks);
-@@ -94,6 +109,10 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -94,6 +118,13 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      secureServer->registerNode(nodeAPIv1FromRadioOptions);
      secureServer->registerNode(nodeAPIv1FromRadio);
      secureServer->registerNode(nodeRestart);
@@ -40,10 +49,13 @@ index 7f9fbc405..1915b408f 100644
 +    secureServer->registerNode(nodeDualBootInfo);
 +    secureServer->registerNode(nodeDualBootOta);
 +    secureServer->registerNode(nodeDualBootCheck);
++    secureServer->registerNode(nodeStationMessage);
++    secureServer->registerNode(nodeStationAuth);
++    secureServer->registerNode(nodeStationPassword);
      secureServer->registerNode(nodeFormUpload);
      secureServer->registerNode(nodeJsonScanNetworks);
      secureServer->registerNode(nodeJsonFsBrowseStatic);
-@@ -109,6 +128,10 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
+@@ -109,6 +140,13 @@ void registerHandlers(HTTPServer *insecureServer, HTTPSServer *secureServer)
      insecureServer->registerNode(nodeAPIv1FromRadioOptions);
      insecureServer->registerNode(nodeAPIv1FromRadio);
      insecureServer->registerNode(nodeRestart);
@@ -51,10 +63,40 @@ index 7f9fbc405..1915b408f 100644
 +    insecureServer->registerNode(nodeDualBootInfo);
 +    insecureServer->registerNode(nodeDualBootOta);
 +    insecureServer->registerNode(nodeDualBootCheck);
++    insecureServer->registerNode(nodeStationMessage);
++    insecureServer->registerNode(nodeStationAuth);
++    insecureServer->registerNode(nodeStationPassword);
      insecureServer->registerNode(nodeFormUpload);
      insecureServer->registerNode(nodeJsonScanNetworks);
      insecureServer->registerNode(nodeJsonFsBrowseStatic);
-@@ -427,6 +450,25 @@ void handleStatic(HTTPRequest *req, HTTPResponse *res)
+@@ -377,8 +415,26 @@ void handleFsBrowseStatic(HTTPRequest *req, HTTPResponse *res)
+     writeAll(res, out);
+ }
+ 
++// Mesh-Station: heikle Aktionen, optionales Stationspasswort pruefen (MeshStationAuth.h).
++// false = Antwort 401 ist schon gesendet.
++static bool stationAuthorized(HTTPRequest *req, HTTPResponse *res)
++{
++#ifdef MESHSTATION_AUTH
++    if (!msaOk(req->getHeader(MSA_HEADER).c_str())) {
++        res->setStatusCode(401);
++        res->setHeader("Content-Type", "text/plain; charset=utf-8");
++        res->setHeader("Connection", "close");
++        res->print(MSA_DENIED);
++        return false;
++    }
++#endif
++    return true;
++}
++
+ void handleFsDeleteStatic(HTTPRequest *req, HTTPResponse *res)
+ {
++    if (!stationAuthorized(req, res))
++        return;
+     ResourceParameters *params = req->getParams();
+     std::string paramValDelete;
+ 
+@@ -427,6 +483,25 @@ void handleStatic(HTTPRequest *req, HTTPResponse *res)
              filenameGzip = "/static/index.html.gz";
          }
  
@@ -80,7 +122,16 @@ index 7f9fbc405..1915b408f 100644
          // spiLock covers filesystem calls only: a socket write or a syslog line can need the lock itself on a
          // shared-bus Ethernet board, and the lock is not recursive.
          bool exists;
-@@ -757,6 +799,52 @@ void handleReport(HTTPRequest *req, HTTPResponse *res)
+@@ -506,6 +581,8 @@ void handleStatic(HTTPRequest *req, HTTPResponse *res)
+ 
+ void handleFormUpload(HTTPRequest *req, HTTPResponse *res)
+ {
++    if (!stationAuthorized(req, res))
++        return;
+ 
+     LOG_DEBUG("Form Upload - Disable keep-alive");
+     res->setHeader("Connection", "close");
+@@ -757,6 +834,52 @@ void handleReport(HTTPRequest *req, HTTPResponse *res)
      out += jsonNum((int)RadioLibInterface::instance->getChannelNum() + 1);
      out += "}";
  
@@ -133,24 +184,35 @@ index 7f9fbc405..1915b408f 100644
      // wifi
      out += ",\"wifi\":{\"ip\":";
      out += jsonEscape(wifiIP);
-@@ -882,6 +970,113 @@ void handleRestart(HTTPRequest *req, HTTPResponse *res)
+@@ -871,6 +994,8 @@ void handleAdmin(HTTPRequest *req, HTTPResponse *res)
+ 
+ void handleRestart(HTTPRequest *req, HTTPResponse *res)
+ {
++    if (!stationAuthorized(req, res))
++        return;
+     res->setHeader("Content-Type", "text/html");
+     res->setHeader("Access-Control-Allow-Origin", "*");
+     res->setHeader("Access-Control-Allow-Methods", "GET");
+@@ -882,6 +1007,180 @@ void handleRestart(HTTPRequest *req, HTTPResponse *res)
      webServerThread->requestRestart = (millis() / 1000) + 5;
  }
  
 +// Mesh-Station: auf die andere Firmware (MeshCore) umschalten, ohne BOOT-Taste.
 +void handleDualBoot(HTTPRequest *req, HTTPResponse *res)
 +{
++    if (!stationAuthorized(req, res))
++        return;
 +    res->setHeader("Content-Type", "text/plain; charset=utf-8");
 +    res->setHeader("Access-Control-Allow-Origin", "*");
 +#if __has_include("DualBoot.h")
 +    const esp_partition_t *other = dualbootOtherSlot();
 +    if (other == NULL || esp_ota_set_boot_partition(other) != ESP_OK) {
 +        res->setStatusCode(500);
-+        res->println("Keine gueltige zweite Firmware gefunden");
++        res->print("Keine gültige zweite Firmware gefunden | No valid second firmware found");
 +        return;
 +    }
 +    LOG_INFO("Dual-Boot: wechsle per HTTP auf %s", other->label);
-+    res->println("Wechsle auf die andere Firmware ...");
++    res->print("Wechsle auf die andere Firmware ... | Switching to the other firmware ...");
 +    rebootAtMsec = millis() + 2000; // normaler Neustart, speichert vorher
 +#else
 +    res->setStatusCode(501);
@@ -164,14 +226,71 @@ index 7f9fbc405..1915b408f 100644
 +    res->setHeader("Content-Type", "application/json");
 +    res->setHeader("Access-Control-Allow-Origin", "*");
 +#if __has_include("DualBoot.h")
-+    char buf[900];
++    static char buf[1300]; // Webserver laeuft in nur einem Thread
 +    dualbootInfoJson(buf, sizeof(buf));
 +#if __has_include("MeshStationUpdate.h")
 +    msuAppendToInfo(buf, sizeof(buf));
 +#endif
++#ifdef MESHSTATION_AUTH
++    // Kennzahlen, gleiche Felder wie unter MeshCore (fuer Home Assistant)
++    char f[260];
++    RadioLibInterface *rl = RadioLibInterface::instance;
++    snprintf(f, sizeof(f),
++             "\"protected\":%s,\"stats\":{\"online\":%d,\"known\":%d,\"stored\":%u,\"channel_util\":%.2f,\"air_util_tx\":%.2f,"
++             "\"rx\":%u,\"tx\":%u,\"uptime\":%u,\"wifi_rssi\":%d}",
++             msaRequired() ? "true" : "false", (int)nodeDB->getNumOnlineMeshNodes(true), (int)nodeDB->getNumMeshNodes(),
++             storeForwardModule ? (unsigned)storeForwardModule->msStored() : 0U, airTime->channelUtilizationPercent(),
++             airTime->utilizationTXPercent(), rl ? (unsigned)rl->rxGood : 0U, rl ? (unsigned)rl->txGood : 0U,
++             (unsigned)airTime->getSecondsSinceBoot(), (int)WiFi.RSSI());
++    msaAppendJson(buf, sizeof(buf), f);
++#endif
 +    res->print(buf);
 +#else
 +    res->print("{}");
++#endif
++}
++
++// Mesh-Station: neueste empfangene Textnachricht aus dem Store-&-Forward-Speicher (fuer Home Assistant).
++// Bewusst ohne Access-Control-Allow-Origin, damit fremde Webseiten den Text nicht lesen koennen.
++void handleStationMessage(HTTPRequest *req, HTTPResponse *res)
++{
++    res->setHeader("Content-Type", "application/json");
++    const PacketHistoryStruct *m = storeForwardModule ? storeForwardModule->msLastReceived(nodeDB->getNodeNum()) : nullptr;
++    std::string from, channel, text;
++    if (m) {
++        const meshtastic_NodeInfoLite *n = nodeDB->getMeshNode(m->from);
++        char id[12];
++        snprintf(id, sizeof(id), "!%08x", (unsigned)m->from);
++        from = n && n->long_name[0] ? n->long_name : id;
++        channel = m->to == NODENUM_BROADCAST ? channels.getName(m->channel) : "DM";
++        text.assign((const char *)m->payload, m->payload_size);
++    }
++    std::string out = "{\"id\":\"" + std::to_string(m ? m->id : 0) + "\",\"time\":" + std::to_string(m && m->has_rx_time ? m->time : 0);
++    out += ",\"from\":" + jsonEscape(from) + ",\"channel\":" + jsonEscape(channel) + ",\"text\":" + jsonEscape(text) + "}";
++    writeAll(res, out);
++}
++
++// Mesh-Station: nur pruefen, ob das Passwort stimmt (200 oder 401)
++void handleStationAuth(HTTPRequest *req, HTTPResponse *res)
++{
++    if (!stationAuthorized(req, res))
++        return;
++    res->setHeader("Content-Type", "text/plain");
++    res->print("ok");
++}
++
++// Mesh-Station: Passwort setzen (Kopf X-Station-New-Password) oder mit ?clear=1 entfernen
++void handleStationPassword(HTTPRequest *req, HTTPResponse *res)
++{
++    res->setHeader("Content-Type", "text/plain; charset=utf-8");
++#ifdef MESHSTATION_AUTH
++    std::string clear;
++    bool doClear = req->getParams()->getQueryParameter("clear", clear) && clear == "1";
++    const char *msg = "";
++    res->setStatusCode(msaChange(req->getHeader(MSA_HEADER).c_str(), req->getHeader(MSA_HEADER_NEW).c_str(), doClear, &msg));
++    res->print(msg);
++#else
++    res->setStatusCode(501);
 +#endif
 +}
 +
@@ -181,8 +300,8 @@ index 7f9fbc405..1915b408f 100644
 +    res->setHeader("Content-Type", "text/plain; charset=utf-8");
 +    res->setHeader("Access-Control-Allow-Origin", "*");
 +#if __has_include("MeshStationUpdate.h")
-+    msuCheckNow = true;
-+    res->print("Pruefung gestartet");
++    msuState().checkNow = true;
++    res->print("Prüfung gestartet | Check started");
 +#else
 +    res->setStatusCode(501);
 +    res->print("nicht verfuegbar");
@@ -193,6 +312,8 @@ index 7f9fbc405..1915b408f 100644
 +// anderen Slot; ?switch=1 wechselt danach dorthin. Die laufende Meshtastic-Firmware bleibt unberuehrt.
 +void handleDualBootOta(HTTPRequest *req, HTTPResponse *res)
 +{
++    if (!stationAuthorized(req, res))
++        return;
 +    res->setHeader("Content-Type", "text/plain; charset=utf-8");
 +    res->setHeader("Access-Control-Allow-Origin", "*");
 +    res->setHeader("Connection", "close");
@@ -217,6 +338,9 @@ index 7f9fbc405..1915b408f 100644
 +        // Bei einem Fehler weiterlesen (verwerfen), damit der Browser die Antwort sauber bekommt
 +        while (!parser.endOfField()) {
 +            esp_task_wdt_reset();
++#if __has_include("MeshStationUpdate.h")
++            msuUploadActive(); // waehrenddessen keine Update-Pruefung
++#endif
 +            uint8_t buf[1024];
 +            size_t n = parser.read(buf, sizeof(buf));
 +            if (isFile && n)
@@ -224,7 +348,7 @@ index 7f9fbc405..1915b408f 100644
 +        }
 +    }
 +    if (!gotFile && !ota->err[0])
-+        snprintf(ota->err, sizeof(ota->err), "Keine Datei empfangen");
++        snprintf(ota->err, sizeof(ota->err), "Keine Datei empfangen | No file received");
 +    if (!dualbootOtaEnd(*ota)) {
 +        LOG_WARN("Dual-Boot: Upload fehlgeschlagen: %s", ota->err);
 +        res->setStatusCode(400);
@@ -232,12 +356,15 @@ index 7f9fbc405..1915b408f 100644
 +        return;
 +    }
 +    LOG_INFO("Dual-Boot: MeshCore %s geschrieben (%u Bytes)", ota->version, (unsigned)ota->written);
-+    res->printf("MeshCore %s geschrieben (%u KB).", ota->version, (unsigned)(ota->written / 1024));
 +    std::string sw;
++    bool switched = false;
 +    if (req->getParams()->getQueryParameter("switch", sw) && sw == "1" && esp_ota_set_boot_partition(ota->part) == ESP_OK) {
-+        res->print(" Wechsle jetzt zu MeshCore ...");
++        switched = true;
 +        rebootAtMsec = millis() + 2000;
 +    }
++    unsigned kb = ota->written / 1024;
++    res->printf("MeshCore geschrieben (%u KB).%s | MeshCore written (%u KB).%s", kb, switched ? " Wechsle jetzt zu MeshCore ..." : "",
++                kb, switched ? " Switching to MeshCore ..." : "");
 +#else
 +    res->setStatusCode(501);
 +    res->print("Dual-Boot nicht verfuegbar");
@@ -248,10 +375,10 @@ index 7f9fbc405..1915b408f 100644
  {
      res->setHeader("Content-Type", "application/json");
 diff --git a/src/mesh/http/ContentHandler.h b/src/mesh/http/ContentHandler.h
-index 700ef78c8..1e5dfe241 100644
+index 700ef78c8..0de9c3ec8 100644
 --- a/src/mesh/http/ContentHandler.h
 +++ b/src/mesh/http/ContentHandler.h
-@@ -6,6 +6,10 @@ void handleAPIv1FromRadio(HTTPRequest *req, HTTPResponse *res);
+@@ -6,6 +6,13 @@ void handleAPIv1FromRadio(HTTPRequest *req, HTTPResponse *res);
  void handleAPIv1ToRadio(HTTPRequest *req, HTTPResponse *res);
  void handleStatic(HTTPRequest *req, HTTPResponse *res);
  void handleRestart(HTTPRequest *req, HTTPResponse *res);
@@ -259,14 +386,46 @@ index 700ef78c8..1e5dfe241 100644
 +void handleDualBootInfo(HTTPRequest *req, HTTPResponse *res);
 +void handleDualBootOta(HTTPRequest *req, HTTPResponse *res);
 +void handleDualBootCheck(HTTPRequest *req, HTTPResponse *res);
++void handleStationMessage(HTTPRequest *req, HTTPResponse *res);
++void handleStationAuth(HTTPRequest *req, HTTPResponse *res);
++void handleStationPassword(HTTPRequest *req, HTTPResponse *res);
  void handleFormUpload(HTTPRequest *req, HTTPResponse *res);
  void handleScanNetworks(HTTPRequest *req, HTTPResponse *res);
  void handleFsBrowseStatic(HTTPRequest *req, HTTPResponse *res);
+diff --git a/src/mesh/wifi/WiFiAPClient.cpp b/src/mesh/wifi/WiFiAPClient.cpp
+index 71ffb7faf..c57e4f691 100644
+--- a/src/mesh/wifi/WiFiAPClient.cpp
++++ b/src/mesh/wifi/WiFiAPClient.cpp
+@@ -184,6 +184,11 @@ bool initEthernet()
+ }
+ #endif
+ 
++// Mesh-Station: gleicher Name wie unter MeshCore (http://mesh-station.local/), per -D MESHSTATION_HOSTNAME
++#ifndef MESHSTATION_HOSTNAME
++#define MESHSTATION_HOSTNAME "Meshtastic"
++#endif
++
+ static void onNetworkConnected()
+ {
+     if (!APStartupComplete) {
+@@ -191,10 +196,10 @@ static void onNetworkConnected()
+         LOG_INFO("Start network services");
+ 
+         // start mdns
+-        if (!MDNS.begin("Meshtastic")) {
++        if (!MDNS.begin(MESHSTATION_HOSTNAME)) {
+             LOG_ERROR("mDNS setup failed");
+         } else {
+-            LOG_INFO("mDNS Host: Meshtastic.local");
++            LOG_INFO("mDNS Host: %s.local", MESHSTATION_HOSTNAME);
+             MDNS.addService("meshtastic", "tcp", SERVER_API_DEFAULT_PORT);
+ // ESPmDNS (ESP32) and SimpleMDNS (RP2040) have slightly different APIs for adding TXT records
+ #ifdef ARCH_ESP32
 diff --git a/src/modules/StoreForwardModule.h b/src/modules/StoreForwardModule.h
-index 7aaabfdc4..a61b3c5d2 100644
+index 7aaabfdc4..dc647913c 100644
 --- a/src/modules/StoreForwardModule.h
 +++ b/src/modules/StoreForwardModule.h
-@@ -59,6 +59,13 @@ class StoreForwardModule : private concurrency::OSThread, public ProtobufModule<
+@@ -59,6 +59,21 @@ class StoreForwardModule : private concurrency::OSThread, public ProtobufModule<
    public:
      StoreForwardModule();
  
@@ -276,6 +435,14 @@ index 7aaabfdc4..a61b3c5d2 100644
 +    uint32_t msRequests() const { return requests; }
 +    uint32_t msHistoryRequests() const { return requests_history; }
 +    bool msIsServer() const { return is_server; }
++    // Neueste Nachricht im Speicher, die nicht vom Knoten "own" stammt (nullptr = keine)
++    const PacketHistoryStruct *msLastReceived(uint32_t own) const
++    {
++        for (uint32_t i = is_server && packetHistory ? packetHistoryTotalCount : 0; i > 0; i--)
++            if (packetHistory[i - 1].from != own)
++                return &packetHistory[i - 1];
++        return nullptr;
++    }
 +
      unsigned long lastHeartbeat = 0;
      uint32_t heartbeatInterval = 900;

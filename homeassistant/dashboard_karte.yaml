@@ -8,6 +8,16 @@ entities:
     name: Erreichbar
   - entity: sensor.mesh_station_aktive_firmware
     name: Läuft gerade
+  - entity: sensor.mesh_station_knoten_online
+    name: Knoten online
+  - entity: sensor.mesh_station_kanal_belegt
+    name: Kanal belegt
+  - entity: sensor.mesh_station_nachrichten_gespeichert
+    name: Nachrichten gespeichert
+  - type: attribute
+    entity: sensor.mesh_station_letzte_nachricht
+    attribute: text
+    name: Letzte Nachricht
   - type: section
     label: Meshtastic
   - entity: sensor.mesh_station_meshtastic_version

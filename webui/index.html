@@ -71,6 +71,7 @@ tr.det td{background:var(--bg);padding:10px 14px}
     <button data-tab="msg" class="act">Nachrichten</button>
     <button data-tab="nodes">Knoten</button>
     <button data-tab="station">Station</button>
+    <button id="langbtn" type="button" title="Sprache / Language">EN</button>
   </nav>
 </header>
 
@@ -121,6 +122,11 @@ tr.det td{background:var(--bg);padding:10px 14px}
        <b>Meshtastic-App über WLAN</b>: in der App „+“ → Netzwerk/IP → <code id="selfip">diese Adresse</code>.
        Bluetooth ist aus, solange das WLAN an ist. Vorsicht beim WLAN ändern: Mit falschen Daten ist die Station nur noch per USB erreichbar.
        Die MeshCore-Einstellungen findest du auf der MeshCore-Seite (nach dem Umschalten).</p>
+    <h2>Passwort für die Webseiten</h2>
+    <p class="sub">Schützt Umschalten, Neustart, Firmware-Upload und die MeshCore-Einstellungen. Es gilt für beide Firmwares; Home Assistant braucht es dann auch. Nachrichten und Status bleiben ohne Passwort lesbar.</p>
+<p class="sub" id="pwstate">…</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><input id="newpw" type="password" maxlength="32" placeholder="neues Passwort (6 bis 32 Zeichen)" autocomplete="new-password" style="flex:1 1 220px;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:8px;font:inherit">
+<button class="sec" id="pwset">Setzen</button><button class="sec" id="pwclear" style="display:none">Entfernen</button></div>
     <h2>Neue offizielle Versionen</h2>
     <p class="sub" id="updinfo">…</p>
     <p><button class="sec" id="updchk">Jetzt prüfen</button></p>
@@ -133,7 +139,7 @@ tr.det td{background:var(--bg);padding:10px 14px}
     </form>
     <progress id="otaprog" max="100" value="0" style="width:100%;display:none;margin-top:8px"></progress>
     <p class="sub" id="otamsg"></p>
-    <p class="sub">Datei: <code>MeshCore-firmware/.pio/build/DevKitC_Cap1262_room_server/firmware.bin</code>.
+    <p class="sub">Datei: <code>meshcore-…-update.bin</code> aus dem Release.
        Meshtastic selbst aktualisierst du von der MeshCore-Seite aus: erst hier MeshCore, dann umschalten, dort Meshtastic.</p>
     <p class="note">Nachrichten auf dieser Seite werden im Browser gespeichert. Die Station selbst hält als
       Store-&amp;-Forward-Server zusätzlich Textnachrichten im PSRAM vor und liefert sie an Geräte nach,
@@ -147,11 +153,54 @@ tr.det td{background:var(--bg);padding:10px 14px}
 // ---------------------------------------------------------------- Verbindung
 const qs = new URLSearchParams(location.search);
 const BASE = qs.get('host') ? 'http://' + qs.get('host') : '';
+// ---- Sprache: Browsersprache, umschaltbar ueber den Knopf DE/EN. L() fuer Texte im Code, TR fuer Texte im HTML
+const EN=(localStorage.getItem('ms_lang')||(navigator.language||'de').slice(0,2))!=='de',LOC=EN?'en-GB':'de-DE';
+const L=(d,e)=>EN?e:d;
+const T=s=>{const p=String(s).split(' | ');return p[EN?1:0]||p[0]};   // Antworten der Station: "deutsch | english"
+function translate(TR){document.documentElement.lang=EN?'en':'de';const b=document.getElementById('langbtn');b.textContent=EN?'DE':'EN';
+ b.onclick=()=>{localStorage.setItem('ms_lang',EN?'de':'en');location.reload()};if(!EN)return;
+ const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+ while(n=w.nextNode()){if(n.parentNode.nodeName==='SCRIPT')continue;const k=n.data.replace(/\s+/g,' ').trim();if(TR[k]!==undefined)n.data=n.data.replace(/^(\s*)[^]*?(\s*)$/,(m,a,z)=>(a&&' ')+TR[k]+(z&&' '))}
+ document.querySelectorAll('[placeholder],[title]').forEach(e=>{for(const a of['placeholder','title'])if(TR[e.getAttribute(a)])e.setAttribute(a,TR[e.getAttribute(a)])})}
+// ---- Stationspasswort (optional): im Browser gemerkt, als eigener HTTP-Kopf mitgeschickt
+let PW=localStorage.getItem('ms_pw')||'';
+const hdr=()=>PW?{'X-Station-Password':PW}:{};
+const setPw=p=>{PW=p;if(p)localStorage.setItem('ms_pw',p);else localStorage.removeItem('ms_pw')};
+async function auth(){let again=false;for(;;){let r;
+ try{r=await fetch(BASE+'/dualboot/auth',{method:'POST',headers:hdr()})}catch(e){alert(L('Station nicht erreichbar.','Station not reachable.'));return false}
+ if(r.status!==401)return true;
+ const p=prompt((again?L('Das Passwort stimmt nicht. ','Wrong password. '):'')+L('Passwort der Station:','Station password:'));
+ if(p===null)return false;again=true;if(/^[!-~]+$/.test(p.trim()))setPw(p.trim())}}
+async function changePw(clear){const i=document.getElementById('newpw'),p=i.value.trim();
+ if(!clear&&!/^[!-~]{6,32}$/.test(p)){alert(L('Bitte 6 bis 32 Zeichen, ohne Umlaute und Leerzeichen.','Please use 6 to 32 ASCII characters without spaces.'));return}
+ if(clear&&!confirm(L('Passwort wirklich entfernen? Dann kann wieder jeder im WLAN die Station umschalten.','Really remove the password? Anyone on the Wi-Fi can then switch the station again.')))return;
+ if(!await auth())return;
+ try{const r=await fetch(BASE+'/dualboot/password'+(clear?'?clear=1':''),{method:'POST',headers:clear?hdr():{...hdr(),'X-Station-New-Password':p}});
+ if(r.ok){setPw(clear?'':p);i.value='';showPw(!clear)}alert(T(await r.text()))}catch(e){alert(L('Station nicht erreichbar.','Station not reachable.'))}}
+function showPw(on){document.getElementById('pwstate').textContent=on?L('Ein Passwort ist gesetzt.','A password is set.'):L('Zurzeit ist kein Passwort gesetzt.','No password is set at the moment.');document.getElementById('pwclear').style.display=on?'':'none'}
+const TR={
+ 'Passwort für die Webseiten':'Password for the web pages',
+ 'Schützt Umschalten, Neustart, Firmware-Upload und die MeshCore-Einstellungen. Es gilt für beide Firmwares; Home Assistant braucht es dann auch. Nachrichten und Status bleiben ohne Passwort lesbar.':'Protects switching, restart, firmware upload and the MeshCore settings. It applies to both firmwares; Home Assistant then needs it too. Messages and status stay readable without a password.',
+ 'neues Passwort (6 bis 32 Zeichen)':'new password (6 to 32 characters)','Setzen':'Set','Entfernen':'Remove',
+ 'Neue offizielle Versionen':'New official versions','Jetzt prüfen':'Check now','Hochladen':'Upload','Aktionen':'Actions','Einstellungen':'Settings','Senden':'Send','Datei:':'File:',
+ 'Verbindung':'Connection','verbinde …':'connecting …','Nachrichten':'Messages','Knoten':'Nodes','Nachricht …':'Message …',
+ 'Zeile anklicken für Details. Die Liste wird alle 2 Minuten von der Station neu geladen.':'Click a row for details. The list is reloaded from the station every 2 minutes.',
+ 'Rolle':'Role','Zuletzt':'Last heard','Entfernung':'Distance','Akku':'Battery','Funkverkehr seit Neustart':'Radio traffic since restart','Gerät':'Device',
+ 'Funk-Auslastung (letzte Stunden)':'Airtime (last hours)','Station neu starten':'Restart station','Auf MeshCore umschalten':'Switch to MeshCore',
+ 'Unter MeshCore ist die Station unter derselben Adresse mit einer eigenen MeshCore-Seite erreichbar, dort gibt es den Knopf „Zurück zu Meshtastic“. Alternativ in der MeshCore-App als Admin den Befehl':'While running MeshCore the station serves its own MeshCore page at the same address, with a button “Back to Meshtastic”. Or send this command as admin in the MeshCore app:',
+ 'senden.':'',
+ 'Alle Meshtastic-Einstellungen (Name, Rolle, Kanäle, Funk, Position, Display, WLAN) gehen ohne USB mit der':'All Meshtastic settings (name, role, channels, radio, position, display, Wi-Fi) can be changed without USB using the',
+ 'Meshtastic-App über WLAN':'Meshtastic app over Wi-Fi',': in der App „+“ → Netzwerk/IP →':': in the app “+” → Network/IP →',
+ '. Bluetooth ist aus, solange das WLAN an ist. Vorsicht beim WLAN ändern: Mit falschen Daten ist die Station nur noch per USB erreichbar. Die MeshCore-Einstellungen findest du auf der MeshCore-Seite (nach dem Umschalten).':'. Bluetooth is off while Wi-Fi is on. Be careful when changing the Wi-Fi: with wrong credentials the station can only be reached over USB. The MeshCore settings are on the MeshCore page (after switching).',
+ 'MeshCore aktualisieren (per WLAN)':'Update MeshCore (over Wi-Fi)','danach zu MeshCore wechseln':'switch to MeshCore afterwards',
+ 'aus dem Release. Meshtastic selbst aktualisierst du von der MeshCore-Seite aus: erst hier MeshCore, dann umschalten, dort Meshtastic.':'from the release. Meshtastic itself is updated from the MeshCore page: first MeshCore here, then switch, then Meshtastic there.',
+ 'Nachrichten auf dieser Seite werden im Browser gespeichert. Die Station selbst hält als Store-&-Forward-Server zusätzlich Textnachrichten im PSRAM vor und liefert sie an Geräte nach, die eine Weile außer Reichweite waren. Nur ein Browser-Tab gleichzeitig verbinden: mehrere teilen sich dieselbe Schnittstelle und nehmen sich gegenseitig Pakete weg.':'Messages on this page are stored in the browser. As a Store & Forward server the station also keeps text messages in PSRAM and delivers them to devices that were out of range for a while. Connect only one browser tab at a time: several tabs share one interface and take packets away from each other.'};
+translate(TR);
 const BCAST = 0xFFFFFFFF;
-const ROLES = ['Client','Client stumm','Router','Router-Client','Repeater','Tracker','Sensor','TAK','Client versteckt',
-  'Lost & Found','TAK-Tracker','Router (spät)','Client-Basis'];
-const ERR = {0:'OK',1:'keine Route',2:'NAK',3:'Timeout',5:'max. Wiederholungen',6:'kein Kanal',7:'zu groß',
-  8:'keine Antwort',9:'Sendezeit-Limit',34:'Verschlüsselung fehlgeschlagen',35:'Schlüssel unbekannt',38:'Rate-Limit'};
+const ROLES = ['Client',L('Client stumm','Client mute'),'Router','Router-Client','Repeater','Tracker','Sensor','TAK',L('Client versteckt','Client hidden'),
+  'Lost & Found','TAK-Tracker',L('Router (spät)','Router (late)'),L('Client-Basis','Client base')];
+const ERR = {0:'OK',1:L('keine Route','no route'),2:'NAK',3:'Timeout',5:L('max. Wiederholungen','max. retries'),6:L('kein Kanal','no channel'),7:L('zu groß','too large'),
+  8:L('keine Antwort','no response'),9:L('Sendezeit-Limit','duty cycle limit'),34:L('Verschlüsselung fehlgeschlagen','encryption failed'),35:L('Schlüssel unbekannt','unknown key'),38:L('Rate-Limit','rate limit')};
 
 const HW={1:"TLORA_V2",2:"TLORA_V1",3:"TLORA_V2_1_1P6",4:"TBEAM",5:"HELTEC_V2_0",6:"TBEAM_V0P7",7:"T_ECHO",8:"TLORA_V1_1P3",9:"RAK4631",10:"HELTEC_V2_1",11:"HELTEC_V1",12:"LILYGO_TBEAM_S3_CORE",13:"RAK11200",14:"NANO_G1",15:"TLORA_V2_1_1P8",16:"TLORA_T3_S3",17:"NANO_G1_EXPLORER",18:"NANO_G2_ULTRA",19:"LORA_TYPE",20:"WIPHONE",21:"WIO_WM1110",22:"RAK2560",23:"HELTEC_HRU_3601",24:"HELTEC_WIRELESS_BRIDGE",25:"STATION_G1",26:"RAK11310",27:"MAKERFABS_TRACKER",28:"MAKERFABS_RESERVED",29:"CANARYONE",30:"RP2040_LORA",31:"STATION_G2",32:"LORA_RELAY_V1",33:"T_ECHO_PLUS",34:"PPR",35:"GENIEBLOCKS",36:"NRF52_UNKNOWN",37:"PORTDUINO",38:"ANDROID_SIM",39:"DIY_V1",40:"NRF52840_PCA10059",41:"DR_DEV",42:"M5STACK",43:"HELTEC_V3",44:"HELTEC_WSL_V3",45:"BETAFPV_2400_TX",46:"BETAFPV_900_NANO_TX",47:"RPI_PICO",48:"HELTEC_WIRELESS_TRACKER",49:"HELTEC_WIRELESS_PAPER",50:"T_DECK",51:"T_WATCH_S3",52:"PICOMPUTER_S3",53:"HELTEC_HT62",54:"EBYTE_ESP32_S3",55:"ESP32_S3_PICO",56:"CHATTER_2",57:"HELTEC_WIRELESS_PAPER_V1_0",58:"HELTEC_WIRELESS_TRACKER_V1_0",59:"UNPHONE",60:"TD_LORAC",61:"CDEBYTE_EORA_S3",62:"TWC_MESH_V4",63:"NRF52_PROMICRO_DIY",64:"RADIOMASTER_900_BANDIT_NANO",65:"HELTEC_CAPSULE_SENSOR_V3",66:"HELTEC_VISION_MASTER_T190",67:"HELTEC_VISION_MASTER_E213",68:"HELTEC_VISION_MASTER_E290",69:"HELTEC_MESH_NODE_T114",70:"SENSECAP_INDICATOR",71:"TRACKER_T1000_E",72:"RAK3172",73:"WIO_E5",74:"RADIOMASTER_900_BANDIT",75:"ME25LS01_4Y10TD",76:"RP2040_FEATHER_RFM95",77:"M5STACK_COREBASIC",78:"M5STACK_CORE2",79:"RPI_PICO2",80:"M5STACK_CORES3",81:"SEEED_XIAO_S3",82:"MS24SF1",83:"TLORA_C6",84:"WISMESH_TAP",85:"ROUTASTIC",86:"MESH_TAB",87:"MESHLINK",88:"XIAO_NRF52_KIT",89:"THINKNODE_M1",90:"THINKNODE_M2",91:"T_ETH_ELITE",92:"HELTEC_SENSOR_HUB",93:"MUZI_BASE",94:"HELTEC_MESH_POCKET",95:"SEEED_SOLAR_NODE",96:"NOMADSTAR_METEOR_PRO",97:"CROWPANEL",98:"LINK_32",99:"SEEED_WIO_TRACKER_L1",100:"SEEED_WIO_TRACKER_L1_EINK",101:"MUZI_R1_NEO",102:"T_DECK_PRO",103:"T_LORA_PAGER",104:"M5STACK_RESERVED",105:"WISMESH_TAG",106:"RAK3312",107:"THINKNODE_M5",108:"HELTEC_MESH_SOLAR",109:"T_ECHO_LITE",110:"HELTEC_V4",111:"M5STACK_C6L",112:"M5STACK_CARDPUTER_ADV",113:"HELTEC_WIRELESS_TRACKER_V2",114:"T_WATCH_ULTRA",115:"THINKNODE_M3",116:"WISMESH_TAP_V2",117:"RAK3401",118:"RAK6421",119:"THINKNODE_M4",120:"THINKNODE_M6",121:"MESHSTICK_1262",122:"TBEAM_1_WATT",123:"T5_S3_EPAPER_PRO",124:"TBEAM_BPF",125:"MINI_EPAPER_S3",126:"TDISPLAY_S3_PRO",127:"HELTEC_MESH_NODE_T096",128:"MESH_TRACKER_X1",129:"THINKNODE_M7",130:"THINKNODE_M8",131:"THINKNODE_M9",132:"HELTEC_V4_R8",133:"HELTEC_MESH_NODE_T1",134:"STATION_G3",135:"T_IMPULSE_PLUS",136:"T_ECHO_CARD",137:"SEEED_WIO_TRACKER_L2",138:"CROWPANEL_P4",139:"HELTEC_MESH_TOWER_V2",140:"MESHNOLOGY_W10",141:"HELTEC_RC32",142:"HELTEC_RC52",143:"HELTEC_RCC6",144:"SEEED_WIO_TRACKER_L1_PRO_1W",145:"MESHNOLOGY_W12",146:"MESHPAGER_X2",147:"T_CONNECT_PRO",148:"AXIOMETA_GENESIS_MINI",149:"MAKERFABS_NOMAD_TERMINAL",150:"THINKNODE_MX",151:"NODARA",152:"HELTEC_MESH_POCKET_V2",153:"MESHNOLOGY_W15",154:"M5STACK_SOLAR_NODE",254:"VIRTUAL_NODE",255:"PRIVATE_HW"};
 const hwName = h => h == null ? '–' : (HW[h] || ('#' + h)).replace(/_/g, ' ');
@@ -217,17 +266,17 @@ const saveMsgs = () => {
 const node = num => { if (!S.nodes.has(num)) S.nodes.set(num, { num }); return S.nodes.get(num); };
 const hex = n => '!' + (n >>> 0).toString(16).padStart(8, '0');
 const nm = num => { const n = S.nodes.get(num); return n?.long || n?.short || hex(num); };
-const chName = i => { const c = S.channels[i]; return c ? (c.name || (i === 0 ? 'Primärkanal' : 'Kanal ' + i)) : 'Kanal ' + i; };
+const chName = i => { const c = S.channels[i]; return c ? (c.name || (i === 0 ? L('Primärkanal','Primary channel') : L('Kanal ','Channel ') + i)) : L('Kanal ','Channel ') + i; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function ago(t) {
   if (!t) return '–';
   const s = Math.max(0, Date.now() / 1000 - t);
-  if (s < 60) return 'jetzt';
+  if (s < 60) return L('jetzt','now');
   if (s < 3600) return Math.floor(s / 60) + ' min';
   if (s < 86400) return Math.floor(s / 3600) + ' h';
   return Math.floor(s / 86400) + ' d';
 }
-const tstr = t => new Date(t * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const tstr = t => new Date(t * 1000).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 function dur(sec) {
   const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
   return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
@@ -290,7 +339,7 @@ function onPacket(p) {
   else if (port === 5) {                           // Routing: Bestaetigung fuer eigene Nachrichten
     const req = P.fx(d, 6), r = decode(pay), err = P.u(r, 3) || 0;
     const m = S.msgs.find(x => x.id === req && x.from === S.myNum);
-    if (m) { m.status = err === 0 ? (from === m.to ? 'zugestellt' : 'weitergeleitet') : 'Fehler: ' + (ERR[err] || err); saveMsgs(); renderMsgs(); }
+    if (m) { m.status = err === 0 ? (from === m.to ? L('zugestellt','delivered') : L('weitergeleitet','relayed')) : L('Fehler: ','Error: ') + (ERR[err] || err); saveMsgs(); renderMsgs(); }
   }
   scheduleNodes();
 }
@@ -342,7 +391,7 @@ async function sendText(text) {
   const pkt = []; E.fx(pkt, 2, to); E.var(pkt, 3, ch); E.bytes(pkt, 4, data); E.fx(pkt, 6, id); E.var(pkt, 10, 1);
   const tr = []; E.bytes(tr, 1, pkt);
   await toRadio(tr);
-  S.msgs.push({ id, from: S.myNum, to, ch, conv: S.conv, text, t: Math.floor(Date.now() / 1000), status: 'gesendet' });
+  S.msgs.push({ id, from: S.myNum, to, ch, conv: S.conv, text, t: Math.floor(Date.now() / 1000), status: L('gesendet','sent') });
   saveMsgs(); renderConvs(); renderMsgs();
 }
 
@@ -351,9 +400,9 @@ function renderHeader() {
   const me = S.nodes.get(S.myNum);
   document.getElementById('title').textContent = me?.long || 'Mesh-Station';
   const r = S.report;
-  const parts = [S.online ? 'verbunden' : 'keine Verbindung'];
+  const parts = [S.online ? L('verbunden','connected') : L('keine Verbindung','not connected')];
   if (me) parts.push(hex(S.myNum) + (me.role !== undefined ? ' · ' + ROLES[me.role] : ''));
-  if (r) parts.push('läuft seit ' + dur(r.airtime.seconds_since_boot));
+  if (r) parts.push(L('läuft seit ','up ') + dur(r.airtime.seconds_since_boot));
   document.getElementById('subtitle').textContent = parts.join(' · ');
   document.title = (me?.short ? me.short + ' · ' : '') + 'Mesh-Station';
 }
@@ -371,7 +420,7 @@ function renderConvs() {
   document.getElementById('convs').innerHTML = convList().map(c => {
     const ms = S.msgs.filter(m => m.conv === c), l = ms[ms.length - 1];
     const u = S.unread[c] ? `<span class="badge">${S.unread[c]}</span>` : '';
-    const prev = l ? esc((l.from === S.myNum ? 'Ich: ' : nm(l.from) + ': ') + l.text) : '<i>keine Nachrichten</i>';
+    const prev = l ? esc((l.from === S.myNum ? L('Ich: ','Me: ') : nm(l.from) + ': ') + l.text) : L('<i>keine Nachrichten</i>','<i>no messages</i>');
     return `<div class="conv${c === S.conv ? ' act' : ''}" data-c="${c}"><div class="t">${esc(convTitle(c))}${u}</div><div class="p">${prev}</div></div>`;
   }).join('');
 }
@@ -384,12 +433,12 @@ function renderMsgs() {
     const meta = [tstr(m.t)];
     if (!me && m.snr != null) meta.push('SNR ' + m.snr.toFixed(1));
     if (!me && m.rssi) meta.push(m.rssi + ' dBm');
-    if (!me && m.hops != null) meta.push(m.hops ? m.hops + ' Hop' + (m.hops > 1 ? 's' : '') : 'direkt');
+    if (!me && m.hops != null) meta.push(m.hops ? m.hops + ' Hop' + (m.hops > 1 ? 's' : '') : L('direkt','direct'));
     if (me && m.status) meta.push(m.status);
     return `<div class="msg${me ? ' me' : ''}">${me ? '' : `<div class="h"><b>${esc(nm(m.from))}</b></div>`}<div class="b">${esc(m.text)}</div><div class="f">${meta.join(' · ')}</div></div>`;
-  }).join('') : '<div class="empty">Noch keine Nachrichten in diesem Gespräch.<br>Neue Nachrichten erscheinen hier, solange die Seite offen ist.<br>Ist Home Assistant verbunden, holt es die Nachrichten ab: dann im Home-Assistant-„Mesh Chat“ nachsehen.</div>';
+  }).join('') : '<div class="empty">' + L('Noch keine Nachrichten in diesem Gespräch.<br>Neue Nachrichten erscheinen hier, solange die Seite offen ist.<br>Ist Home Assistant verbunden, holt es die Nachrichten ab: dann im Home-Assistant-„Mesh Chat“ nachsehen.','No messages in this conversation yet.<br>New messages appear here while the page is open.<br>If the Home Assistant Meshtastic integration is connected, it fetches the messages: look there.') + '</div>';
   if (atEnd || ms.length < 30) box.scrollTop = box.scrollHeight;
-  document.getElementById('text').placeholder = 'Nachricht an ' + convTitle(S.conv) + ' …';
+  document.getElementById('text').placeholder = L('Nachricht an ','Message to ') + convTitle(S.conv) + ' …';
 }
 let nodesTimer = null;
 function scheduleNodes() { if (!nodesTimer) nodesTimer = setTimeout(() => { nodesTimer = null; renderNodes(); }, 500); }
@@ -405,31 +454,31 @@ function renderNodes() {
   const me = S.nodes.get(S.myNum);
   const withPos = all.filter(n => n.lat != null).length;
   const far = all.map(n => distKm(me, n)).filter(d => d != null);
-  document.getElementById('nodecards').innerHTML = card('Knoten bekannt', all.length) + card('aktiv (2 h)', act) + card('direkt gehört (24 h)', direct)
-    + card('mit Position', withPos, far.length ? 'weitester: ' + kmStr(Math.max(...far)) : (me?.lat == null ? 'Station ohne eigene Position' : ''));
+  document.getElementById('nodecards').innerHTML = card(L('Knoten bekannt','Nodes known'), all.length) + card(L('aktiv (2 h)','active (2 h)'), act) + card(L('direkt gehört (24 h)','heard directly (24 h)'), direct)
+    + card(L('mit Position','with position'), withPos, far.length ? L('weitester: ','farthest: ') + kmStr(Math.max(...far)) : (me?.lat == null ? L('Station ohne eigene Position','Station has no position') : ''));
   document.getElementById('nodelist').innerHTML = all.length ? all.map(n => `<tr class="nrow" data-n="${n.num}">
     <td>${esc(n.short || '?')} <span class="ln">${esc(n.long || hex(n.num))}</span></td>
     <td>${n.role !== undefined ? ROLES[n.role] || n.role : '–'}</td>
     <td>${ago(n.heard)}</td>
     <td>${n.snr != null ? n.snr.toFixed(1) : '–'}</td>
-    <td>${n.hops != null ? (n.hops ? n.hops : 'direkt') : '–'}</td>
+    <td>${n.hops != null ? (n.hops ? n.hops : L('direkt','direct')) : '–'}</td>
     <td>${kmStr(distKm(me, n))}</td>
-    <td>${n.bat != null ? (n.bat > 100 ? 'Netz' : n.bat + ' %') : '–'}</td>
-    <td><button class="sec" data-dm="${n.num}">Nachricht</button></td></tr>${S.open === n.num ? nodeDetail(n, me) : ''}`).join('')
-    : '<tr><td colspan="8" class="empty">Noch keine anderen Knoten gehört.</td></tr>';
+    <td>${n.bat != null ? (n.bat > 100 ? L('Netz','Mains') : n.bat + ' %') : '–'}</td>
+    <td><button class="sec" data-dm="${n.num}">${L('Nachricht','Message')}</button></td></tr>${S.open === n.num ? nodeDetail(n, me) : ''}`).join('')
+    : '<tr><td colspan="8" class="empty">' + L('Noch keine anderen Knoten gehört.','No other nodes heard yet.') + '</td></tr>';
 }
 function nodeDetail(n, me) {
   const f = [
-    ['Knoten-ID', hex(n.num)], ['Hardware', esc(hwName(n.hw))], ['Rolle', n.role !== undefined ? ROLES[n.role] || n.role : '–'],
-    ['Zuletzt gehört', n.heard ? tstr(n.heard) : '–'], ['SNR / RSSI', (n.snr != null ? n.snr.toFixed(1) + ' dB' : '–') + (n.rssi ? ' / ' + n.rssi + ' dBm' : '')],
-    ['Hops', n.hops != null ? (n.hops ? n.hops : 'direkt') : '–'],
-    ['Akku', n.bat != null ? (n.bat > 100 ? 'Netzbetrieb' : n.bat + ' %') + (n.volt ? ' · ' + n.volt.toFixed(2) + ' V' : '') : '–'],
-    ['Kanal belegt', n.chutil != null ? n.chutil.toFixed(1) + ' %' : '–'], ['Eigene Sendezeit', n.airtx != null ? n.airtx.toFixed(2) + ' %' : '–'],
-    ['Laufzeit', n.uptime ? dur(n.uptime) : '–'],
-    ['Position', n.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lon}#map=15/${n.lat}/${n.lon}" target="_blank" rel="noopener">${n.lat.toFixed(5)}, ${n.lon.toFixed(5)}</a>` + (n.alt != null ? ' · ' + n.alt + ' m' : '') : 'nicht bekannt'],
-    ['Entfernung', kmStr(distKm(me, n))], ['GPS-Satelliten', n.sats ?? '–'],
-    ['Verschlüsselung', n.pkey ? 'öffentlicher Schlüssel bekannt (DM Ende-zu-Ende)' : 'nur Kanalschlüssel'],
-    ['Über MQTT', n.mqtt ? 'ja (nicht per Funk gehört)' : 'nein'], ['Favorit', n.fav ? 'ja' : 'nein'],
+    [L('Knoten-ID','Node ID'), hex(n.num)], ['Hardware', esc(hwName(n.hw))], [L('Rolle','Role'), n.role !== undefined ? ROLES[n.role] || n.role : '–'],
+    [L('Zuletzt gehört','Last heard'), n.heard ? tstr(n.heard) : '–'], ['SNR / RSSI', (n.snr != null ? n.snr.toFixed(1) + ' dB' : '–') + (n.rssi ? ' / ' + n.rssi + ' dBm' : '')],
+    ['Hops', n.hops != null ? (n.hops ? n.hops : L('direkt','direct')) : '–'],
+    [L('Akku','Battery'), n.bat != null ? (n.bat > 100 ? L('Netzbetrieb','Mains power') : n.bat + ' %') + (n.volt ? ' · ' + n.volt.toFixed(2) + ' V' : '') : '–'],
+    [L('Kanal belegt','Channel utilization'), n.chutil != null ? n.chutil.toFixed(1) + ' %' : '–'], [L('Eigene Sendezeit','Own airtime'), n.airtx != null ? n.airtx.toFixed(2) + ' %' : '–'],
+    [L('Laufzeit','Uptime'), n.uptime ? dur(n.uptime) : '–'],
+    ['Position', n.lat != null ? `<a href="https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lon}#map=15/${n.lat}/${n.lon}" target="_blank" rel="noopener">${n.lat.toFixed(5)}, ${n.lon.toFixed(5)}</a>` + (n.alt != null ? ' · ' + n.alt + ' m' : '') : L('nicht bekannt','unknown')],
+    [L('Entfernung','Distance'), kmStr(distKm(me, n))], [L('GPS-Satelliten','GPS satellites'), n.sats ?? '–'],
+    [L('Verschlüsselung','Encryption'), n.pkey ? L('öffentlicher Schlüssel bekannt (DM Ende-zu-Ende)','public key known (DM end-to-end)') : L('nur Kanalschlüssel','channel key only')],
+    [L('Über MQTT','Via MQTT'), n.mqtt ? L('ja (nicht per Funk gehört)','yes (not heard by radio)') : L('nein','no')], [L('Favorit','Favorite'), n.fav ? L('ja','yes') : L('nein','no')],
   ];
   return `<tr class="det"><td colspan="8"><div class="dg">${f.map(([k, v]) => `<div><span>${k}:</span> ${v}</div>`).join('')}</div></td></tr>`;
 }
@@ -439,34 +488,34 @@ function renderStation() {
   const mb = b => (b / 1048576).toFixed(1) + ' MB';
   const me = S.nodes.get(S.myNum) || {};
   document.getElementById('statcards').innerHTML =
-    card('Laufzeit', dur(r.airtime.seconds_since_boot), 'Neustarts gesamt: ' + r.device.reboot_counter) +
-    card('Kanal belegt', r.airtime.channel_utilization.toFixed(1) + ' %', 'Funkverkehr aller Knoten') +
-    card('Eigene Sendezeit', r.airtime.utilization_tx.toFixed(2) + ' %', 'EU-Grenze: 10 % pro Stunde') +
-    card('WLAN', r.wifi.rssi + ' dBm', r.wifi.ip) +
-    card('Nachrichtenspeicher', mb(r.memory.psram_total - r.memory.psram_free), 'Store & Forward im PSRAM reserviert');
-  const m = r.mesh, sf = r.store_forward, n0 = v => v == null ? '–' : v.toLocaleString('de-DE');
+    card(L('Laufzeit','Uptime'), dur(r.airtime.seconds_since_boot), L('Neustarts gesamt: ','Restarts in total: ') + r.device.reboot_counter) +
+    card(L('Kanal belegt','Channel utilization'), r.airtime.channel_utilization.toFixed(1) + ' %', L('Funkverkehr aller Knoten','Traffic of all nodes')) +
+    card(L('Eigene Sendezeit','Own airtime'), r.airtime.utilization_tx.toFixed(2) + ' %', L('EU-Grenze: 10 % pro Stunde','EU limit: 10 % per hour')) +
+    card(L('WLAN','Wi-Fi'), r.wifi.rssi + ' dBm', r.wifi.ip) +
+    card(L('Nachrichtenspeicher','Message store'), mb(r.memory.psram_total - r.memory.psram_free), L('Store & Forward im PSRAM reserviert','Reserved for Store & Forward in PSRAM'));
+  const m = r.mesh, sf = r.store_forward, n0 = v => v == null ? '–' : v.toLocaleString(LOC);
   document.getElementById('meshcards').innerHTML = m ? (
-    card('Empfangen', n0(m.rx), `davon fehlerhaft ${n0(m.rx_bad)} · doppelt ${n0(m.rx_dupe)}`) +
-    card('Gesendet', n0(m.tx), `verworfen ${n0(m.tx_drop)}`) +
-    card('Weitergeleitet', n0(m.tx_relay), `${n0(m.tx_relay_canceled)} nicht nötig (andere waren schneller)`) +
-    card('Knoten online', n0(m.nodes_online), `von ${n0(m.nodes_total)} bekannten (letzte 2 h)`) +
-    card('Rauschen', m.noise_floor != null ? m.noise_floor + ' dBm' : '–', 'Grundrauschen am Empfänger')) : '<div class="note">Diese Firmware liefert noch keine Zähler.</div>';
+    card(L('Empfangen','Received'), n0(m.rx), `${L('davon fehlerhaft','of which bad')} ${n0(m.rx_bad)} · ${L('doppelt','duplicate')} ${n0(m.rx_dupe)}`) +
+    card(L('Gesendet','Sent'), n0(m.tx), `${L('verworfen','dropped')} ${n0(m.tx_drop)}`) +
+    card(L('Weitergeleitet','Relayed'), n0(m.tx_relay), `${n0(m.tx_relay_canceled)} ${L('nicht nötig (andere waren schneller)','not needed (others were faster)')}`) +
+    card(L('Knoten online','Nodes online'), n0(m.nodes_online), L(`von ${n0(m.nodes_total)} bekannten (letzte 2 h)`,`of ${n0(m.nodes_total)} known (last 2 h)`)) +
+    card(L('Rauschen','Noise'), m.noise_floor != null ? m.noise_floor + ' dBm' : '–', L('Grundrauschen am Empfänger','Noise floor at the receiver'))) : '<div class="note">' + L('Diese Firmware liefert noch keine Zähler.','This firmware has no counters yet.') + '</div>';
   document.getElementById('sfcards').innerHTML = sf ? (
-    card('Gespeichert', n0(sf.stored), `Nachrichten (max. ${n0(sf.capacity)})`) +
-    card('Anfragen', n0(sf.requests), `davon Verlauf abgerufen: ${n0(sf.history_requests)}`) +
-    card('Modus', sf.server ? 'Server' : 'Client', 'Abruf: Direktnachricht „SF“ an die Station')) : '<div class="note">Store &amp; Forward ist nicht aktiv.</div>';
+    card(L('Gespeichert','Stored'), n0(sf.stored), `${L('Nachrichten','messages')} (max. ${n0(sf.capacity)})`) +
+    card(L('Anfragen','Requests'), n0(sf.requests), `${L('davon Verlauf abgerufen','of which history')}: ${n0(sf.history_requests)}`) +
+    card(L('Modus','Mode'), sf.server ? 'Server' : 'Client', L('Abruf: Direktnachricht „SF“ an die Station','To fetch: send “SF” as a direct message to the station'))) : '<div class="note">' + L('Store &amp; Forward ist nicht aktiv.','Store &amp; Forward is not active.') + '</div>';
   document.getElementById('devinfo').innerHTML = [
-    ['Name', esc(me.long || '–') + ' (' + esc(me.short || '') + ')'], ['Knoten-ID', S.myNum != null ? hex(S.myNum) : '–'],
-    ['Rolle', me.role !== undefined ? ROLES[me.role] : '–'], ['Firmware', esc(S.fw || '–')],
-    ['Frequenz', r.radio.frequency.toFixed(3) + ' MHz (Slot ' + r.radio.lora_channel + ')'],
-    ['Kanäle', S.channels.map((c, i) => c && c.role ? esc(chName(i)) : null).filter(Boolean).join(', ') || '–'],
-    ['Hardware', esc(hwName(me.hw))], ['Position', me.lat != null ? me.lat.toFixed(5) + ', ' + me.lon.toFixed(5) : 'keine (GPS ohne Fix?)'],
-    ['Dateisystem', mb(r.memory.fs_used) + ' von ' + mb(r.memory.fs_total)], ['Arbeitsspeicher frei', (r.memory.heap_free / 1024).toFixed(0) + ' kB'],
+    ['Name', esc(me.long || '–') + ' (' + esc(me.short || '') + ')'], [L('Knoten-ID','Node ID'), S.myNum != null ? hex(S.myNum) : '–'],
+    [L('Rolle','Role'), me.role !== undefined ? ROLES[me.role] : '–'], ['Firmware', esc(S.fw || '–')],
+    [L('Frequenz','Frequency'), r.radio.frequency.toFixed(3) + ' MHz (Slot ' + r.radio.lora_channel + ')'],
+    [L('Kanäle','Channels'), S.channels.map((c, i) => c && c.role ? esc(chName(i)) : null).filter(Boolean).join(', ') || '–'],
+    ['Hardware', esc(hwName(me.hw))], ['Position', me.lat != null ? me.lat.toFixed(5) + ', ' + me.lon.toFixed(5) : L('keine (GPS ohne Fix?)','none (GPS without fix?)')],
+    [L('Dateisystem','File system'), mb(r.memory.fs_used) + L(' von ',' of ') + mb(r.memory.fs_total)], [L('Arbeitsspeicher frei','Free memory'), (r.memory.heap_free / 1024).toFixed(0) + ' kB'],
   ].map(([k, v]) => `<div>${k}</div><div>${v}</div>`).join('');
   const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';   // Werte kommen in Millisekunden
   const tx = r.airtime.tx_log, rx = r.airtime.rx_log, ra = r.airtime.rx_all_log;
   document.getElementById('airinfo').innerHTML = tx.map((_, i) => i > 5 ? '' :
-    `<div>${i === 0 ? 'aktuelle Stunde' : 'vor ' + i + ' h'}</div><div>gesendet ${sec(tx[i])} · empfangen ${sec(rx[i])} · Kanal gesamt ${sec(ra[i])}</div>`).join('');
+    `<div>${i === 0 ? L('aktuelle Stunde','current hour') : L('vor ' + i + ' h', i + ' h ago')}</div><div>${L('gesendet','sent')} ${sec(tx[i])} · ${L('empfangen','received')} ${sec(rx[i])} · ${L('Kanal gesamt','channel total')} ${sec(ra[i])}</div>`).join('');
 }
 function renderAll() { renderHeader(); renderConvs(); renderMsgs(); renderNodes(); renderStation(); }
 
@@ -496,21 +545,21 @@ document.getElementById('sendform').onsubmit = async e => {
   const inp = document.getElementById('text'), btn = document.getElementById('sendbtn'), t = inp.value.trim();
   if (!t || S.myNum == null) return;
   btn.disabled = true;
-  try { await sendText(t); inp.value = ''; } catch (err) { alert('Senden fehlgeschlagen: ' + err.message); }
+  try { await sendText(t); inp.value = ''; } catch (err) { alert(L('Senden fehlgeschlagen: ','Sending failed: ') + err.message); }
   btn.disabled = false; inp.focus();
 };
 document.getElementById('restartbtn').onclick = async () => {
-  if (!confirm('Station wirklich neu starten? Sie ist dann etwa 30 Sekunden nicht erreichbar.')) return;
-  try { await fetch(BASE + '/restart', { method: 'POST' }); } catch (e) {}
+  if (!await auth() || !confirm(L('Station wirklich neu starten? Sie ist dann etwa 30 Sekunden nicht erreichbar.','Really restart the station? It will be unreachable for about 30 seconds.'))) return;
+  try { await fetch(BASE + '/restart', { method: 'POST', headers: hdr() }); } catch (e) {}
   S.configured = false; setOnline(false);
 };
 
 document.getElementById('dualbootbtn').onclick = async () => {
-  if (!confirm('Auf MeshCore umschalten?\n\nDie Station verlässt dann das Meshtastic-Netz. Nach ca. 30 s ist unter '
-    + 'derselben Adresse die MeshCore-Seite erreichbar, dort geht es mit „Zurück zu Meshtastic“ wieder zurück.')) return;
+  if (!await auth() || !confirm(L('Auf MeshCore umschalten?\n\nDie Station verlässt dann das Meshtastic-Netz. Nach ca. 30 s ist unter derselben Adresse die MeshCore-Seite erreichbar, dort geht es mit „Zurück zu Meshtastic“ wieder zurück.',
+    'Switch to MeshCore?\n\nThe station then leaves the Meshtastic network. After about 30 s the MeshCore page is available at the same address; use “Back to Meshtastic” there to return.'))) return;
   try {
-    const r = await fetch(BASE + '/dualboot', { method: 'POST' });
-    if (!r.ok) { alert('Umschalten nicht möglich: ' + (await r.text())); return; }
+    const r = await fetch(BASE + '/dualboot', { method: 'POST', headers: hdr() });
+    if (!r.ok) { alert(L('Umschalten nicht möglich: ','Switching not possible: ') + T(await r.text())); return; }
   } catch (e) {}
   S.configured = false; setOnline(false);
 };
@@ -518,46 +567,50 @@ document.getElementById('dualbootbtn').onclick = async () => {
 // ---------------------------------------------------------------- Update per WLAN
 function updHtml(u){if(!u||!u.versions)return'';
  const rel={meshtastic:t=>'https://github.com/meshtastic/firmware/releases/tag/'+t,meshcore:t=>'https://github.com/meshcore-dev/MeshCore/releases/tag/'+t};
- const row=(k,n)=>{const c=u.versions[k],l=u.latest[k];return `${n}: <b>${esc(c||'–')}</b> · neueste offizielle: `+(l?`<a style="color:var(--acc)" href="${rel[k](l)}" target="_blank" rel="noopener">${esc(l)}</a>`:'–')+(u.update[k]?' <b style="color:var(--warn)">⬆ neuer</b>':l&&c?' ✓':'')};
- const w=u.checked>1700000000?new Date(u.checked*1000).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'noch nicht';
- return row('meshtastic','Meshtastic')+'<br>'+row('meshcore','MeshCore')+`<br>Geprüft: ${w}${u.checking?' · prüfe gerade …':u.ok||!u.checked?'':' · letzte Prüfung fehlgeschlagen'} (beim Start und täglich)`}
+ const row=(k,n)=>{const c=u.versions[k],l=u.latest[k];return `${n}: <b>${esc(c||'–')}</b> · ${L('neueste offizielle','latest official')}: `+(l?`<a style="color:var(--acc)" href="${rel[k](l)}" target="_blank" rel="noopener">${esc(l)}</a>`:'–')+(u.update[k]?' <b style="color:var(--warn)">⬆ '+L('neuer','newer')+'</b>':l&&c?' ✓':'')};
+ const w=u.checked>1700000000?new Date(u.checked*1000).toLocaleString(LOC,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):L('noch nicht','not yet');
+ return row('meshtastic','Meshtastic')+'<br>'+row('meshcore','MeshCore')+`<br>${L('Geprüft','Checked')}: ${w}${u.checking?L(' · prüfe gerade …',' · checking now …'):u.ok||!u.checked?'':L(' · letzte Prüfung fehlgeschlagen',' · last check failed')} ${L('(beim Start und täglich)','(at start and daily)')}`}
 function updBanner(u){const b=document.getElementById('updbanner');if(!b||!u||!u.update)return;const n=[];
  if(u.update.meshtastic)n.push('Meshtastic '+esc(u.latest.meshtastic));if(u.update.meshcore)n.push('MeshCore '+esc(u.latest.meshcore));
- b.style.display=n.length?'':'none';b.innerHTML=n.length?`<b>Neue offizielle Firmware: ${n.join(' und ')}</b><br><span style="color:var(--dim);font-size:13px">Sie muss erst mit den Mesh-Station-Anpassungen gebaut werden, danach kommt sie wie gewohnt per WLAN drauf. Details unten bei den Versionen.</span>`:''}
+ b.style.display=n.length?'':'none';b.innerHTML=n.length?`<b>${L('Neue offizielle Firmware','New official firmware')}: ${n.join(L(' und ',' and '))}</b><br><span style="color:var(--dim);font-size:13px">${L('Sie muss erst mit den Mesh-Station-Anpassungen gebaut werden, danach kommt sie wie gewohnt per WLAN drauf. Details unten bei den Versionen.','It has to be built with the Mesh-Station changes first and is then installed over Wi-Fi as usual. Details below under versions.')}</span>`:''}
 async function loadFwInfo() {
   try {
     const r = await (await fetch(BASE + '/dualboot/info')).json();
-    document.getElementById('updinfo').innerHTML = updHtml(r.updates); updBanner(r.updates);
-    const v = x => x.fw == 'MeshCore' ? 'MeshCore' : `${x.fw} ${esc(x.version)} (gebaut ${esc(x.built)})`;
-    document.getElementById('fwinfo').innerHTML = `Läuft: <b>${v(r.running)}</b> · Zweite Firmware: ` + (r.other ? `<b>${v(r.other)}</b>` : '<b>keine</b>');
+    document.getElementById('updinfo').innerHTML = updHtml(r.updates); updBanner(r.updates); showPw(!!r.protected);
+    const v = x => x.fw == 'MeshCore' ? 'MeshCore' : `${x.fw} ${esc(x.version)} (${L('gebaut','built')} ${esc(x.built)})`;
+    document.getElementById('fwinfo').innerHTML = `${L('Läuft','Running')}: <b>${v(r.running)}</b> · ${L('Zweite Firmware','Second firmware')}: ` + (r.other ? `<b>${v(r.other)}</b>` : L('<b>keine</b>','<b>none</b>'));
   } catch (e) {}
 }
 document.getElementById('updchk').onclick = async () => {
   try { await fetch(BASE + '/dualboot/checkupdates', { method: 'POST' }); } catch (e) {}
-  document.getElementById('updinfo').textContent = 'Prüfe … (dauert einige Sekunden)'; setTimeout(loadFwInfo, 15000);
+  document.getElementById('updinfo').textContent = L('Prüfe … (dauert einige Sekunden)','Checking … (takes a few seconds)'); setTimeout(loadFwInfo, 15000);
 };
-document.getElementById('otaform').onsubmit = e => {
+document.getElementById('otaform').onsubmit = async e => {
   e.preventDefault();
   const $ = id => document.getElementById(id), f = $('otafile').files[0];
-  if (!f) { alert('Bitte eine .bin-Datei wählen.'); return; }
-  if (/factory/i.test(f.name) && !confirm('Das sieht nach einer factory.bin aus, die wird abgelehnt. Trotzdem senden?')) return;
-  if (!confirm(`${f.name} (${Math.round(f.size / 1024)} KB) als neue MeshCore-Firmware schreiben? Die bisherige MeshCore-Firmware wird dabei überschrieben.`)) return;
+  if (!f) { alert(L('Bitte eine .bin-Datei wählen.','Please choose a .bin file.')); return; }
+  if (/factory/i.test(f.name) && !confirm(L('Das sieht nach einer factory.bin aus, die wird abgelehnt. Trotzdem senden?','This looks like a factory.bin, which will be rejected. Send anyway?'))) return;
+  if (!confirm(`${f.name} (${Math.round(f.size / 1024)} KB): ` + L('als neue MeshCore-Firmware schreiben? Die bisherige MeshCore-Firmware wird dabei überschrieben.','write as new MeshCore firmware? The current MeshCore firmware will be overwritten.'))) return;
+  if (!await auth()) return;
   const fd = new FormData(); fd.append('file', f, f.name);
   const x = new XMLHttpRequest();
-  x.open('POST', BASE + '/dualboot/ota?switch=' + ($('otaswitch').checked ? 1 : 0));
-  $('otaprog').style.display = ''; $('otabtn').disabled = true; $('otamsg').textContent = 'Übertrage …';
-  x.upload.onprogress = ev => { if (ev.lengthComputable) { const p = Math.round(ev.loaded / ev.total * 100); $('otaprog').value = p; $('otamsg').textContent = `Übertrage … ${p} %`; } };
+  x.open('POST', BASE + '/dualboot/ota?switch=' + ($('otaswitch').checked ? 1 : 0)); if (PW) x.setRequestHeader('X-Station-Password', PW);
+  $('otaprog').style.display = ''; $('otabtn').disabled = true; $('otamsg').textContent = L('Übertrage …','Uploading …');
+  x.upload.onprogress = ev => { if (ev.lengthComputable) { const p = Math.round(ev.loaded / ev.total * 100); $('otaprog').value = p; $('otamsg').textContent = `${L('Übertrage','Uploading')} … ${p} %`; } };
   x.onload = () => {
-    $('otabtn').disabled = false; $('otamsg').textContent = (x.status == 200 ? '✔ ' : '✖ ') + x.responseText; loadFwInfo();
+    $('otabtn').disabled = false; $('otamsg').textContent = (x.status == 200 ? '✔ ' : '✖ ') + T(x.responseText); loadFwInfo();
     if (x.status == 200 && $('otaswitch').checked) { S.configured = false; setOnline(false); setTimeout(() => location.reload(), 35000); }
   };
-  x.onerror = () => { $('otabtn').disabled = false; $('otamsg').textContent = '✖ Verbindung abgebrochen – bitte erneut versuchen.'; };
+  x.onerror = () => { $('otabtn').disabled = false; $('otamsg').textContent = L('✖ Verbindung abgebrochen – bitte erneut versuchen.','✖ Connection lost, please try again.'); };
   x.send(fd);
 };
 
+document.getElementById('pwset').onclick = () => changePw(false);
+document.getElementById('pwclear').onclick = () => changePw(true);
+
 // ---------------------------------------------------------------- Start
 loadFwInfo(); setInterval(loadFwInfo, 600000);
-document.getElementById('selfip').textContent = location.hostname || 'IP der Station';
+document.getElementById('selfip').textContent = location.hostname || L('IP der Station','station IP');
 renderAll();
 wantConfig().then(pump);
 setInterval(pump, 1500);

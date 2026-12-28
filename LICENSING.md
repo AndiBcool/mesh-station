@@ -13,7 +13,7 @@ GPL-3.0 licensed Meshtastic firmware.
 
 | Part | Origin | License |
 |---|---|---|
-| `shared/`, `webui/`, `homeassistant/`, `*.ps1`, `meshcore/variants/.../MeshStation.h`, `DualBoot.h`, `MeshStationUpdate.h` | own work | GPL-3.0-only |
+| `shared/`, `webui/`, `homeassistant/`, `*.ps1`, `meshcore/variants/.../MeshStation.h`, `DualBoot.h`, `MeshStationUpdate.h`, `MeshStationAuth.h` | own work | GPL-3.0-only |
 | `meshtastic/variants/...` (`variant.h`, `variant.cpp`, `platformio.ini`), `meshtastic/patches/` | based on the [Meshtastic firmware](https://github.com/meshtastic/firmware) | GPL-3.0-only |
 | `meshcore/variants/...` (board, display, target, `ui-*`, `platformio.ini`), `meshcore/patches/` | based on [MeshCore](https://github.com/meshcore-dev/MeshCore) | MIT, see [LICENSES/MIT-MeshCore.txt](LICENSES/MIT-MeshCore.txt) |
 

@@ -27,8 +27,29 @@
 #define MSU_INTERVAL_MS (24UL * 3600UL * 1000UL)
 #define MSU_RETRY_MS (3600UL * 1000UL)
 
-static volatile bool msuCheckNow = false;
-static volatile bool msuChecking = false;
+// Gemeinsamer Zustand. Bewusst in einer inline-Funktion (nicht "static" auf Dateiebene): unter Meshtastic
+// binden zwei Quelldateien diesen Kopf ein (Pruef-Task und Webserver) und muessen dieselben Werte sehen.
+struct MsuState {
+    volatile bool checkNow = false;
+    volatile bool checking = false;
+    volatile uint32_t busyAt = 0; // millis() des letzten Upload-Blocks, 0 = kein Upload
+};
+inline MsuState &msuState()
+{
+    static MsuState s;
+    return s;
+}
+
+// Bei jedem Block eines Firmware-Uploads aufrufen: solange (und 30 s danach) startet keine Pruefung.
+static inline void msuUploadActive()
+{
+    msuState().busyAt = millis() | 1;
+}
+static inline bool msuUploadBusy()
+{
+    uint32_t t = msuState().busyAt;
+    return t && millis() - t < 30000;
+}
 
 // Laufende Version im NVS ablegen (nur bei Aenderung schreiben)
 static inline void msuStoreRunningVersion(bool meshtastic, const char *ver)
@@ -69,12 +90,17 @@ static inline bool msuFetchStableTag(const char *url, const char *prefix, char *
     size_t tagLen = 0;
     bool inTag = false, afterKey = false, found = false;
     uint32_t deadline = millis() + 30000;
+    uint32_t count = 0;
     while ((s->connected() || s->available()) && (int32_t)(millis() - deadline) < 0) {
         int c = s->read();
         if (c < 0) {
             delay(5);
             continue;
         }
+        // Regelmaessig abgeben: die Antwort ist gross, sonst kommt der Leerlauf-Task auf diesem Kern
+        // nicht dran und der Watchdog startet die Station neu.
+        if ((++count & 0xFF) == 0)
+            delay(2);
         if (afterKey) { // Leerzeichen zwischen ':' und '"' erlauben (GitHub formatiert je nach Anfrage)
             if (c == '"') {
                 afterKey = false;
@@ -173,11 +199,13 @@ static void msuTask(void *)
         if (first) {
             vTaskDelay(pdMS_TO_TICKS(20000)); // Start abwarten
             first = false;
-        } else if (!msuCheckNow && (int32_t)(millis() - next) < 0) {
+        } else if (!msuState().checkNow && (int32_t)(millis() - next) < 0) {
             continue;
         }
-        msuCheckNow = false;
-        msuChecking = true;
+        while (msuUploadBusy()) // nicht gleichzeitig mit einem Firmware-Upload
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        msuState().checkNow = false;
+        msuState().checking = true;
         char mt[48] = "", mc[48] = "";
         bool okMt = msuFetchStableTag(MSU_URL_MESHTASTIC, "v", mt, sizeof(mt));
         bool okMc = msuFetchStableTag(MSU_URL_MESHCORE, "room-server-v", mc, sizeof(mc));
@@ -192,7 +220,7 @@ static void msuTask(void *)
             p.end();
         }
         Serial.printf("Mesh-Station: Update-Pruefung Meshtastic %s, MeshCore %s\n", okMt ? mt : "Fehler", okMc ? mc : "Fehler");
-        msuChecking = false;
+        msuState().checking = false;
         next = millis() + ((okMt && okMc) ? MSU_INTERVAL_MS : MSU_RETRY_MS);
     }
 }
@@ -229,7 +257,7 @@ static inline void msuJson(char *out, size_t n)
              "\"update\":{\"meshtastic\":%s,\"meshcore\":%s},\"checked\":%u,\"ok\":%s,\"checking\":%s}",
              vmt.c_str(), vmc.c_str(), lmt.c_str(), lmc.c_str(), msuIsNewer(vmt.c_str(), lmt.c_str()) ? "true" : "false",
              msuIsNewer(vmc.c_str(), lmc.c_str()) ? "true" : "false", (unsigned)ts, ok ? "true" : "false",
-             msuChecking ? "true" : "false");
+             msuState().checking ? "true" : "false");
 }
 
 // Haengt ",\"updates\":{...}" an ein fertiges JSON-Objekt (z. B. aus dualbootInfoJson) an

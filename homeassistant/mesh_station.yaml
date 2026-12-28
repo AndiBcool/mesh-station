@@ -9,50 +9,134 @@
 # Liefert: ob die Station erreichbar ist (Mitteilung nach 10 Minuten offline), welche Firmware gerade laeuft, laufende und neueste offizielle Versionen,
 # Update-Sensoren mit Mitteilung, und Knoepfe (rest_command) fuer "jetzt pruefen" und "Firmware wechseln".
 # Die Station prueft selbst beim Start und taeglich bei GitHub; HA liest nur ihr Ergebnis.
+# Dazu Kennzahlen (Knoten online, Kanalbelegung, Sendezeit, gespeicherte Nachrichten, WLAN) und eine Mitteilung
+# bei jeder neuen Textnachricht. Beides braucht eine Mesh-Station-Firmware mit /dualboot/message (ab v1.3.0).
+#
+# Passwort: Ist auf der Webseite der Station eins gesetzt, es unten bei "X-Station-Password" eintragen.
+
+# Die Namen der Sensoren beginnen mit "Mesh-Station", weil HA daraus die Entitaets-IDs bildet, die Skripte,
+# Automationen und Karte benutzen. Angezeigt werden die kurzen Namen von hier.
+homeassistant:
+  customize:
+    sensor.mesh_station_aktive_firmware:
+      friendly_name: "Aktive Firmware"
+    sensor.mesh_station_meshtastic_version:
+      friendly_name: "Meshtastic installiert"
+    sensor.mesh_station_meshtastic_neueste:
+      friendly_name: "Meshtastic neueste"
+    sensor.mesh_station_meshcore_version:
+      friendly_name: "MeshCore installiert"
+    sensor.mesh_station_meshcore_neueste:
+      friendly_name: "MeshCore neueste"
+    sensor.mesh_station_letzte_update_pruefung:
+      friendly_name: "Letzte Update-Prüfung"
+    binary_sensor.mesh_station_meshtastic_update:
+      friendly_name: "Meshtastic Update"
+    binary_sensor.mesh_station_meshcore_update:
+      friendly_name: "MeshCore Update"
+    sensor.mesh_station_knoten_online:
+      friendly_name: "Knoten online"
+    sensor.mesh_station_kanal_belegt:
+      friendly_name: "Kanal belegt"
+    sensor.mesh_station_eigene_sendezeit:
+      friendly_name: "Eigene Sendezeit"
+    sensor.mesh_station_nachrichten_gespeichert:
+      friendly_name: "Nachrichten gespeichert"
+    sensor.mesh_station_wlan_signal:
+      friendly_name: "WLAN-Signal"
+    sensor.mesh_station_letzte_nachricht:
+      friendly_name: "Letzte Nachricht"
 
 rest:
   - resource: http://192.168.178.101/dualboot/info
     scan_interval: 120
     timeout: 10
     sensor:
-      - name: "Aktive Firmware"
+      - name: "Mesh-Station aktive Firmware"
         unique_id: mesh_station_active_firmware
         icon: mdi:swap-horizontal
         value_template: "{{ value_json.running.fw }}"
-      - name: "Meshtastic installiert"
+      - name: "Mesh-Station Meshtastic Version"
         unique_id: mesh_station_meshtastic_version
         icon: mdi:radio-tower
         value_template: "{{ value_json.updates.versions.meshtastic }}"
-      - name: "Meshtastic neueste"
+      - name: "Mesh-Station Meshtastic neueste"
         unique_id: mesh_station_meshtastic_latest
         icon: mdi:cloud-download
         value_template: "{{ value_json.updates.latest.meshtastic }}"
-      - name: "MeshCore installiert"
+      - name: "Mesh-Station MeshCore Version"
         unique_id: mesh_station_meshcore_version
         icon: mdi:radio-tower
         value_template: "{{ value_json.updates.versions.meshcore }}"
-      - name: "MeshCore neueste"
+      - name: "Mesh-Station MeshCore neueste"
         unique_id: mesh_station_meshcore_latest
         icon: mdi:cloud-download
         value_template: "{{ value_json.updates.latest.meshcore }}"
-      - name: "Letzte Update-Prüfung"
+      - name: "Mesh-Station letzte Update-Pruefung"
         unique_id: mesh_station_update_checked
         device_class: timestamp
         value_template: >
           {{ as_datetime(value_json.updates.checked) if value_json.updates.checked > 1700000000 else none }}
+      # MeshCore: Clients der letzten 24 h; Kanal belegt = Durchschnitt seit dem Start
+      - name: "Mesh-Station Knoten online"
+        unique_id: mesh_station_nodes_online
+        icon: mdi:access-point-network
+        state_class: measurement
+        value_template: "{{ value_json.stats.online if value_json.stats is defined else 0 }}"
+      - name: "Mesh-Station Kanal belegt"
+        unique_id: mesh_station_channel_util
+        icon: mdi:chart-bell-curve
+        state_class: measurement
+        unit_of_measurement: "%"
+        suggested_display_precision: 2
+        value_template: "{{ value_json.stats.channel_util if value_json.stats is defined else 0 }}"
+      - name: "Mesh-Station eigene Sendezeit"
+        unique_id: mesh_station_air_util_tx
+        icon: mdi:upload-network
+        state_class: measurement
+        unit_of_measurement: "%"
+        suggested_display_precision: 2
+        value_template: "{{ value_json.stats.air_util_tx if value_json.stats is defined else 0 }}"
+      - name: "Mesh-Station Nachrichten gespeichert"
+        unique_id: mesh_station_stored
+        icon: mdi:message-text-clock
+        state_class: measurement
+        value_template: "{{ value_json.stats.stored if value_json.stats is defined else 0 }}"
+      - name: "Mesh-Station WLAN Signal"
+        unique_id: mesh_station_wifi_rssi
+        icon: mdi:wifi
+        state_class: measurement
+        device_class: signal_strength
+        unit_of_measurement: "dBm"
+        value_template: "{{ value_json.stats.wifi_rssi if value_json.stats is defined else 0 }}"
     binary_sensor:
       - name: "Mesh-Station erreichbar"
         unique_id: mesh_station_online
         device_class: connectivity
         value_template: "{{ value_json.running is defined }}"
-      - name: "Meshtastic Update"
+      - name: "Mesh-Station Meshtastic Update"
         unique_id: mesh_station_meshtastic_update
         device_class: update
         value_template: "{{ value_json.updates['update'].meshtastic }}"
-      - name: "MeshCore Update"
+      - name: "Mesh-Station MeshCore Update"
         unique_id: mesh_station_meshcore_update
         device_class: update
         value_template: "{{ value_json.updates['update'].meshcore }}"
+
+  # Neueste empfangene Textnachricht: Zustand = Nachrichten-ID, Absender/Text/Kanal als Attribute
+  - resource: http://192.168.178.101/dualboot/message
+    scan_interval: 30
+    timeout: 10
+    sensor:
+      - name: "Mesh-Station letzte Nachricht"
+        unique_id: mesh_station_last_message
+        icon: mdi:message-text
+        value_template: "{{ value_json.id }}"
+        json_attributes:
+          - from
+          - channel
+          - text
+          - time
 
 rest_command:
   mesh_station_check_updates:
@@ -61,6 +145,8 @@ rest_command:
   mesh_station_switch_firmware:
     url: http://192.168.178.101/dualboot
     method: POST
+    headers:
+      X-Station-Password: ""   # nur ausfuellen, wenn auf der Station ein Passwort gesetzt ist
 
 script:
   mesh_station_jetzt_pruefen:
@@ -111,6 +197,29 @@ automation:
       #   data:
       #     title: "Mesh-Station: neue Firmware"
       #     message: "Es gibt eine neue offizielle Version, Details in Home Assistant."
+
+  # Beim Neustart der Station springt die ID auf 0, danach zaehlt erst die naechste echte Nachricht.
+  - id: mesh_station_neue_nachricht
+    alias: "Mesh-Station: neue Nachricht"
+    mode: queued
+    trigger:
+      - platform: state
+        entity_id: sensor.mesh_station_letzte_nachricht
+        not_from:
+          - unknown
+          - unavailable
+        not_to:
+          - unknown
+          - unavailable
+          - "0"
+    condition:
+      - "{{ trigger.from_state is not none and trigger.to_state.state != trigger.from_state.state }}"
+    action:
+      - service: persistent_notification.create
+        data:
+          notification_id: mesh_station_nachricht
+          title: "Mesh: {{ trigger.to_state.attributes.get('from', '?') }} ({{ trigger.to_state.attributes.get('channel', '') }})"
+          message: "{{ trigger.to_state.attributes.get('text', '') }}"
 
   - id: mesh_station_offline
     alias: "Mesh-Station: nicht erreichbar"

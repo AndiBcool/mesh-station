@@ -91,7 +91,7 @@ struct DualbootOta {
     size_t headLen = 0;
     uint8_t head[DUALBOOT_OTA_HEAD];
     char version[33] = "";
-    char err[120] = "";
+    char err[200] = "";
 };
 
 // Nach einem Fehler den Slotanfang loeschen, damit der halbe Inhalt nicht als Firmware gilt
@@ -115,14 +115,14 @@ static inline bool dualbootOtaStart(DualbootOta &o, bool wantMeshtastic)
     esp_app_desc_t desc;
     memcpy(&desc, o.head + sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t), sizeof(desc));
     if (ih->magic != ESP_IMAGE_HEADER_MAGIC) {
-        snprintf(o.err, sizeof(o.err), "Keine ESP32-Firmware (.bin)");
+        snprintf(o.err, sizeof(o.err), "Keine ESP32-Firmware (.bin) | Not an ESP32 firmware (.bin)");
     } else if (ih->chip_id != ESP_CHIP_ID_ESP32S3) {
-        snprintf(o.err, sizeof(o.err), "Firmware ist nicht fuer den ESP32-S3");
+        snprintf(o.err, sizeof(o.err), "Firmware ist nicht für den ESP32-S3 | Firmware is not for the ESP32-S3");
     } else if (desc.magic_word != ESP_APP_DESC_MAGIC_WORD) {
-        snprintf(o.err, sizeof(o.err), "Keine App-Datei: bitte firmware*.bin nehmen, nicht factory.bin");
+        snprintf(o.err, sizeof(o.err), "Keine App-Datei: bitte die update.bin nehmen, nicht factory.bin | Not an app image: use the update.bin, not factory.bin");
     } else if (dualbootImageIsMeshtastic(desc) != wantMeshtastic) {
-        snprintf(o.err, sizeof(o.err), "Falsche Firmware: hier gehoert eine %s-Datei hinein",
-                 wantMeshtastic ? "Meshtastic" : "MeshCore");
+        snprintf(o.err, sizeof(o.err), "Falsche Firmware: hier gehört eine %s-Datei hinein | Wrong firmware: a %s file belongs here",
+                 wantMeshtastic ? "Meshtastic" : "MeshCore", wantMeshtastic ? "Meshtastic" : "MeshCore");
     }
     if (o.err[0])
         return false;
@@ -131,7 +131,7 @@ static inline bool dualbootOtaStart(DualbootOta &o, bool wantMeshtastic)
     const esp_partition_t *running = esp_ota_get_running_partition();
     o.part = esp_ota_get_next_update_partition(running);
     if (o.part == NULL || o.part == running) {
-        snprintf(o.err, sizeof(o.err), "Kein zweiter Firmware-Slot");
+        snprintf(o.err, sizeof(o.err), "Kein zweiter Firmware-Slot | No second firmware slot");
         return false;
     }
     esp_err_t e = esp_ota_begin(o.part, OTA_WITH_SEQUENTIAL_WRITES, &o.handle);
@@ -160,7 +160,7 @@ static inline bool dualbootOtaWrite(DualbootOta &o, const uint8_t *data, size_t 
             return false;
         esp_err_t e = esp_ota_write(o.handle, o.head, o.headLen);
         if (e != ESP_OK) {
-            snprintf(o.err, sizeof(o.err), "Schreibfehler: %s", esp_err_to_name(e));
+            snprintf(o.err, sizeof(o.err), "Schreibfehler: %s | Write error: %s", esp_err_to_name(e), esp_err_to_name(e));
             return false;
         }
         o.written = o.headLen;
@@ -168,7 +168,7 @@ static inline bool dualbootOtaWrite(DualbootOta &o, const uint8_t *data, size_t 
     if (len) {
         esp_err_t e = esp_ota_write(o.handle, data, len);
         if (e != ESP_OK) {
-            snprintf(o.err, sizeof(o.err), "Schreibfehler: %s", esp_err_to_name(e));
+            snprintf(o.err, sizeof(o.err), "Schreibfehler: %s | Write error: %s", esp_err_to_name(e), esp_err_to_name(e));
             return false;
         }
         o.written += len;
@@ -180,7 +180,7 @@ static inline bool dualbootOtaWrite(DualbootOta &o, const uint8_t *data, size_t 
 static inline bool dualbootOtaEnd(DualbootOta &o)
 {
     if (!o.err[0] && !o.started)
-        snprintf(o.err, sizeof(o.err), "Datei zu klein oder leer");
+        snprintf(o.err, sizeof(o.err), "Datei zu klein oder leer | File too small or empty");
     if (o.err[0]) {
         dualbootOtaInvalidate(o);
         return false;
@@ -188,7 +188,8 @@ static inline bool dualbootOtaEnd(DualbootOta &o)
     esp_err_t e = esp_ota_end(o.handle);
     o.started = false;
     if (e != ESP_OK) {
-        snprintf(o.err, sizeof(o.err), "Image ungueltig (%s) - bitte erneut hochladen", esp_err_to_name(e));
+        snprintf(o.err, sizeof(o.err), "Image ungültig (%s), bitte erneut hochladen | Invalid image (%s), please upload again", esp_err_to_name(e),
+                 esp_err_to_name(e));
         if (o.part)
             esp_partition_erase_range(o.part, 0, 4096);
         return false;
@@ -201,7 +202,7 @@ static inline void dualbootOtaAbort(DualbootOta &o)
 {
     dualbootOtaInvalidate(o);
     if (!o.err[0])
-        snprintf(o.err, sizeof(o.err), "Upload abgebrochen");
+        snprintf(o.err, sizeof(o.err), "Upload abgebrochen | Upload aborted");
 }
 
 // JSON mit beiden Slots, fuer die Webseiten: {"running":{...},"other":{...}}

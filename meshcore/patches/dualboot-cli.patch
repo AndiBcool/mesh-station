@@ -1,13 +1,14 @@
 diff --git a/src/helpers/CommonCLI.cpp b/src/helpers/CommonCLI.cpp
-index 436dc5c9..948f3801 100644
+index 436dc5c9..217ffd21 100644
 --- a/src/helpers/CommonCLI.cpp
 +++ b/src/helpers/CommonCLI.cpp
-@@ -4,6 +4,15 @@
+@@ -4,6 +4,16 @@
  #include "AdvertDataHelpers.h"
  #include "TxtDataHelpers.h"
  #include <RTClib.h>
 +#if defined(ESP32) && __has_include("DualBoot.h")
 +#include "DualBoot.h"
++#include "MeshStationAuth.h"
 +// Mesh-Station: Wechsel nach kurzer Pause, damit die Antwort noch gesendet wird.
 +static void dualbootDelayedRestart(void*) {
 +  delay(5000);
@@ -18,7 +19,7 @@ index 436dc5c9..948f3801 100644
  
  #ifndef BRIDGE_MAX_BAUD
  #define BRIDGE_MAX_BAUD 115200
-@@ -193,6 +202,16 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* re
+@@ -193,6 +203,18 @@ void CommonCLI::handleCommand(uint32_t sender_timestamp, char* command, char* re
  
      if (memcmp(command, "poweroff", 8) == 0 || memcmp(command, "shutdown", 8) == 0) {
        _board->powerOff();  // doesn't return
@@ -31,6 +32,8 @@ index 436dc5c9..948f3801 100644
 +        strcpy(reply, "OK - wechsle in 5 s auf Meshtastic");
 +        xTaskCreate(dualbootDelayedRestart, "dualboot", 2048, NULL, 1, NULL);
 +      }
++    } else if (strcmp(command, "webpw clear") == 0) {   // Passwort der Webseiten vergessen
++      strcpy(reply, msaStore(nullptr) ? "OK - web password removed" : "Error");
 +#endif
      } else if (memcmp(command, "reboot", 6) == 0) {
        _board->reboot();  // doesn't return

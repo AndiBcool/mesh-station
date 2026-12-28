@@ -22,9 +22,10 @@ button, a web page or Home Assistant. Day to day it runs Meshtastic, MeshCore is
   MeshCore settings form and console
 - **Firmware update over Wi-Fi**: each firmware writes the *other* one into its slot
 - **Notification about new official stable releases** of Meshtastic and MeshCore (checked at boot and daily)
+- **Optional password** for switching, updates and the MeshCore settings, valid for both firmwares
 - **GPS** in both firmwares, OLED display always on
-- **Home Assistant package**: active firmware, versions, update sensors, reachability, buttons to check for
-  updates and to switch firmware
+- **Home Assistant package**: active firmware, versions, update sensors, reachability, radio figures, notification
+  about new messages, buttons to check for updates and to switch firmware
 
 ## Hardware
 
@@ -76,7 +77,7 @@ OLED: **SDA = GPIO1, SCL = GPIO2**, VCC = 3V3, GND.
 2. **Wi-Fi**: Meshtastic starts first. Enter your 2.4 GHz Wi-Fi in the Meshtastic app (Bluetooth), or over USB with
    `wlan-einrichten.ps1` (Windows) or `meshtastic --set network.wifi_enabled true --set network.wifi_ssid ... --set network.wifi_psk ...`.
    Meshtastic passes the Wi-Fi credentials on to MeshCore automatically.
-3. Open `http://<station IP>/`.
+3. Open `http://mesh-station.local/` or `http://<station IP>/` (the name is the same in both firmwares).
 4. Set the **region** in the Meshtastic app if needed (`EU_868` is set on first start when none is configured).
 5. Switch to MeshCore once and **change the MeshCore admin password** (default `password`) and the room
    password (default `hello`) on the MeshCore web page under *Settings*.
@@ -89,7 +90,8 @@ Store & Forward server with heartbeat. Anything you change in the app afterwards
 ### Switching firmware
 
 - **Web page**: Meshtastic page, tab *Station* → „Auf MeshCore umschalten“; MeshCore page → „Zurück zu Meshtastic“.
-- **HTTP**: `curl -X POST http://<IP>/dualboot` (works on both firmwares).
+- **HTTP**: `curl -X POST http://<IP>/dualboot` (works on both firmwares; with a password add
+  `-H "X-Station-Password: <password>"`).
 - **Button**: after power-on the RGB LED is blue for 2 s. Hold BOOT for 1 s during that time → LED turns violet and
   the board starts the other firmware. Three red blinks: the other slot is empty. Do not hold BOOT while plugging in
   (download mode).
@@ -100,7 +102,8 @@ The station always starts the firmware it was running last, also after a power c
 
 ### Web pages
 
-The web pages are in German for now. Screenshots with example data:
+The web pages follow the browser language (German or English); the button **DE/EN** at the top switches. The text on the
+MeshCore display is German. Screenshots with example data (German):
 
 | Meshtastic – station tab | MeshCore – room server |
 |---|---|
@@ -116,7 +119,11 @@ The web pages are in German for now. Screenshots with example data:
   (name, passwords, radio, TX power, advert intervals and position, repeat, GPS) and a console for MeshCore CLI
   commands. Blocked over the web (USB only): `erase`, `start ota`, `set/get prv.key`.
 
-There is **no password** on the web pages: they are meant for your home network only. Do not expose them to the internet.
+**Password (optional)**: set it on either web page under *Password for the web pages* (6–32 characters). It protects
+switching, restart, firmware and file upload, and the MeshCore settings and console, in both firmwares. Messages and
+status stay readable, posts can still be written, and the Meshtastic app connection (port 4403 and `/api/v1`) is **not**
+covered. The password is sent over plain HTTP, so the pages are still meant for your home network only: do not expose
+them to the internet. Forgotten? Send `webpw clear` on the MeshCore USB console or as MeshCore admin in the app.
 
 ### Firmware update over Wi-Fi
 
@@ -130,7 +137,7 @@ Each firmware writes the *other* one into its slot; the running one is not touch
 To update both: upload MeshCore on Meshtastic with the option to switch afterwards, then upload Meshtastic on MeshCore.
 The image is checked before writing (ESP32-S3 app image, right firmware). If an upload is interrupted, the start of
 the slot is erased and that firmware is empty until uploaded again. Settings are kept.
-Command line: `curl -H "Expect:" -F "file=@firmware.bin" "http://<IP>/dualboot/ota?switch=1"`, info: `GET /dualboot/info`.
+Command line: `curl -H "Expect:" -F "file=@firmware.bin" "http://<IP>/dualboot/ota?switch=1"` (with a password also `-H "X-Station-Password: ..."`), info: `GET /dualboot/info`.
 
 **Do not use the built-in update paths of the original firmwares**: MeshCore's `start ota` would overwrite
 Meshtastic without checks, and the firmware update of the Meshtastic apps needs a Meshtastic OTA loader in `app1`,
@@ -148,11 +155,13 @@ Nothing is installed automatically – a new upstream version has to be built wi
 `homeassistant/mesh_station.yaml` is a [package](https://www.home-assistant.io/docs/configuration/packages/):
 
 - sensors for active firmware, installed and latest versions, last check, reachability (polled every 2 min)
+- nodes online, channel utilization, own airtime, stored messages, Wi-Fi signal (from `GET /dualboot/info`)
+- latest received text message (`GET /dualboot/message`) with a notification for each new one
 - update binary sensors with a persistent notification, and a notification when the station is unreachable for 10 min
 - scripts „Auf Updates prüfen“ (check for updates) and „Firmware wechseln“ (switch firmware)
 
 Use `mesh_station.yaml` with `packages: !include_dir_named ...` and `mesh_station_merge_named.yaml` with
-`!include_dir_merge_named ...`. Replace `192.168.178.101` with your station's address. Assign the entities to an
+`!include_dir_merge_named ...`. Replace `192.168.178.101` with your station's address. If the station has a password, enter it at `X-Station-Password`. Assign the entities to an
 area to get a tile on the default dashboard, or use `homeassistant/dashboard_karte.yaml` as a manual card.
 
 <img src="docs/images/ha-area.jpg" alt="Home Assistant area with Mesh-Station sensors and buttons" width="400">
@@ -219,7 +228,7 @@ The folders must be named `firmware/` and `MeshCore-firmware/` next to this repo
 overwrite Meshtastic.
 
 - After changing `webui/index.html`, run `python webui/embed_webui.py` before building Meshtastic.
-- `shared/` holds the canonical `DualBoot.h`, `MeshStationUpdate.h` and partition table; copy them into both
+- `shared/` holds the canonical `DualBoot.h`, `MeshStationUpdate.h`, `MeshStationAuth.h` and partition table; copy them into both
   variant folders after a change.
 - Other MeshCore builds: `DevKitC_Cap1262_repeater`, `DevKitC_Cap1262_companion_radio_ble`,
   `DevKitC_Cap1262_companion_radio_usb` (web page and Wi-Fi only in the room server).
