@@ -118,6 +118,8 @@ Screenshots mit Beispieldaten:
   Einstellungsformular (Name, Passwörter, Funk, Sendeleistung, Advert-Intervalle und -Position, Weiterleiten, GPS)
   und eine Konsole für MeshCore-Befehle. Über die Webseite gesperrt (nur per USB): `erase`, `start ota`, `set/get prv.key`.
 
+<img src="docs/images/web-password.jpg" alt="Optionales Passwort auf der Webseite setzen" width="600">
+
 **Passwort (optional)**: auf einer der beiden Webseiten unter *Passwort für die Webseiten* setzen (6 bis 32 Zeichen).
 Es schützt in beiden Firmwares Umschalten, Neustart, Firmware- und Datei-Upload sowie MeshCore-Einstellungen und
 -Konsole. Nachrichten und Status bleiben lesbar, Beiträge schreiben geht weiter, und die Verbindung der Meshtastic-App

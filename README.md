@@ -103,11 +103,11 @@ The station always starts the firmware it was running last, also after a power c
 ### Web pages
 
 The web pages follow the browser language (German or English); the button **DE/EN** at the top switches. The text on the
-MeshCore display is German. Screenshots with example data (German):
+MeshCore display is German. Screenshots with example data:
 
 | Meshtastic – station tab | MeshCore – room server |
 |---|---|
-| ![Meshtastic web page, station tab](docs/images/web-meshtastic.jpg) | ![MeshCore web page](docs/images/web-meshcore.jpg) |
+| ![Meshtastic web page, station tab](docs/images/web-meshtastic-en.jpg) | ![MeshCore web page](docs/images/web-meshcore-en.jpg) |
 
 
 - **Meshtastic**: messages (channel and direct), node list, radio and mesh statistics, Store & Forward status,
@@ -118,6 +118,8 @@ MeshCore display is German. Screenshots with example data (German):
 - **MeshCore** (Room Server): status, radio statistics, room posts (read and write), clients, GPS, settings form
   (name, passwords, radio, TX power, advert intervals and position, repeat, GPS) and a console for MeshCore CLI
   commands. Blocked over the web (USB only): `erase`, `start ota`, `set/get prv.key`.
+
+<img src="docs/images/web-password-en.jpg" alt="Setting the optional password on the web page" width="600">
 
 **Password (optional)**: set it on either web page under *Password for the web pages* (6–32 characters). It protects
 switching, restart, firmware and file upload, and the MeshCore settings and console, in both firmwares. Messages and
