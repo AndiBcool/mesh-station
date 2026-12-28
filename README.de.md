@@ -100,6 +100,12 @@ Store-&-Forward-Server mit Heartbeat. Was du danach in der App änderst, bleibt.
 
 Die Station startet immer die zuletzt laufende Firmware, auch nach einem Stromausfall.
 
+**Schutz beim Wechsel**: Nach einem Wechsel oder Update läuft die neue Firmware eine Minute auf Probe. Stürzt sie in
+dieser Zeit ab, wird zurückgesetzt oder verliert den Strom, startet wieder die andere Firmware. Hängt sie, springt die
+Station nach 3 Minuten selbst zurück. Die Webseite zeigt dann einen Hinweis. Nach einem Wechsel also eine Minute warten,
+bevor du den Stecker ziehst. Im anderen Slot muss eine funktionierende Firmware liegen, und Fehler, die erst später
+auftreten, werden nicht erkannt.
+
 ### Webseiten
 
 Die Sprache richtet sich nach dem Browser (Deutsch oder Englisch), umschalten geht oben mit dem Knopf **DE/EN**.

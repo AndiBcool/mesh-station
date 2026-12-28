@@ -578,7 +578,8 @@ async function loadFwInfo() {
     const r = await (await fetch(BASE + '/dualboot/info')).json();
     document.getElementById('updinfo').innerHTML = updHtml(r.updates); updBanner(r.updates); showPw(!!r.protected);
     const v = x => x.fw == 'MeshCore' ? 'MeshCore' : `${x.fw} ${esc(x.version)} (${L('gebaut','built')} ${esc(x.built)})`;
-    document.getElementById('fwinfo').innerHTML = `${L('Läuft','Running')}: <b>${v(r.running)}</b> · ${L('Zweite Firmware','Second firmware')}: ` + (r.other ? `<b>${v(r.other)}</b>` : L('<b>keine</b>','<b>none</b>'));
+    document.getElementById('fwinfo').innerHTML = `${L('Läuft','Running')}: <b>${v(r.running)}</b> · ${L('Zweite Firmware','Second firmware')}: ` + (r.other ? `<b>${v(r.other)}</b>` : L('<b>keine</b>','<b>none</b>'))
+      + (r.other && r.other.failed ? `<br><b style="color:var(--warn)">⚠ ${L(r.other.fw + ' lief beim letzten Start keine Minute stabil. Die Station ist deshalb zurückgewechselt.', r.other.fw + ' did not run for a full minute after its last start, so the station switched back.')}</b>` : '');
   } catch (e) {}
 }
 document.getElementById('updchk').onclick = async () => {

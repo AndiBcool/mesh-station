@@ -14,6 +14,7 @@
 
 #include "DualBoot.h"
 #include "MeshStationUpdate.h"
+#include "concurrency/OSThread.h"
 #include "main.h"
 #include "mesh/NodeDB.h"
 
@@ -67,6 +68,23 @@ static void meshStationProvisionOnce()
     prefs.end();
 }
 
+// Nach einem Wechsel laeuft diese Firmware erst auf Probe (siehe DualBoot.h)
+DUALBOOT_DEFER_CONFIRM
+
+// Meldet dem Waechter aus der Hauptschleife, dass sie noch laeuft
+class DualbootAliveThread : public concurrency::OSThread
+{
+  public:
+    DualbootAliveThread() : concurrency::OSThread("DualbootAlive", 500) {}
+
+  protected:
+    int32_t runOnce() override
+    {
+        dualbootLoopAlive();
+        return dualbootGuard().pending ? 1000 : disable();
+    }
+};
+
 // Laeuft ganz am Anfang von setup(), noch vor der Konsole: hier KEIN LOG_* verwenden.
 // 2 s Fenster: BOOT 1 s halten -> in MeshCore (app1) neu starten.
 void earlyInitVariant()
@@ -106,6 +124,8 @@ static void meshStationShareWifi()
 
 void lateInitVariant()
 {
+    if (dualbootGuard().pending)
+        new DualbootAliveThread();
     meshStationProvisionOnce();
     meshStationShareWifi();
     msuBegin(true, optstr(APP_VERSION)); // Hinweis auf neue offizielle Versionen (GitHub, beim Start + taeglich)

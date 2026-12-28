@@ -100,6 +100,11 @@ Store & Forward server with heartbeat. Anything you change in the app afterwards
 
 The station always starts the firmware it was running last, also after a power cut.
 
+**Fallback protection**: after a switch or update the new firmware runs on trial for one minute. If it crashes or is
+reset or loses power during that time, the station starts the other firmware again; if it hangs, it switches back by
+itself after 3 minutes. The web page then shows a note. So wait a minute after switching before unplugging the station.
+The other slot must hold a working firmware, and a firmware that only fails later is not detected.
+
 ### Web pages
 
 The web pages follow the browser language (German or English); the button **DE/EN** at the top switches. The text on the

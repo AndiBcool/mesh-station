@@ -358,7 +358,7 @@ function updBanner(u){const b=document.getElementById('updbanner');if(!b||!u||!u
 async function fwinfo(){try{const r=await(await fetch('/dualboot/info')).json();
  $('updinfo').innerHTML=updHtml(r.updates);updBanner(r.updates);showPw(!!r.protected);
  const v=x=>x.fw=='MeshCore'?'MeshCore '+(last?last.fw:''):`${x.fw} ${esc(x.version)} (${L('gebaut','built')} ${esc(x.built)})`;
- $('fwinfo').innerHTML=`${L('Läuft','Running')}: <b>${v(r.running)}</b> · ${L('Zweite Firmware','Second firmware')}: `+(r.other?`<b>${v(r.other)}</b>`:L('<b>keine</b>','<b>none</b>'))}catch(e){}}
+ $('fwinfo').innerHTML=`${L('Läuft','Running')}: <b>${v(r.running)}</b> · ${L('Zweite Firmware','Second firmware')}: `+(r.other?`<b>${v(r.other)}</b>`:L('<b>keine</b>','<b>none</b>'))+(r.other&&r.other.failed?`<br><b style="color:var(--warn)">⚠ ${L(r.other.fw+' lief beim letzten Start keine Minute stabil. Die Station ist deshalb zurückgewechselt.',r.other.fw+' did not run for a full minute after its last start, so the station switched back.')}</b>`:'')}catch(e){}}
 $('updchk').onclick=async()=>{await fetch('/dualboot/checkupdates',{method:'POST'});$('updinfo').textContent=L('Prüfe … (dauert einige Sekunden)','Checking … (takes a few seconds)');setTimeout(fwinfo,15000)};
 $('of').onsubmit=async e=>{e.preventDefault();const f=$('ofile').files[0];if(!f){alert(L('Bitte eine .bin-Datei wählen.','Please choose a .bin file.'));return}
  if(/factory/i.test(f.name)&&!confirm(L('Das sieht nach einer factory.bin aus, die wird abgelehnt. Trotzdem senden?','This looks like a factory.bin, which will be rejected. Send anyway?')))return;
@@ -615,7 +615,7 @@ static void msSetupWeb() {
   ms_web.on("/api/dualboot", HTTP_POST, []() {
     if (!msAuthorized()) return;
     const esp_partition_t* other = dualbootOtherSlot();
-    if (other == NULL || esp_ota_set_boot_partition(other) != ESP_OK) {
+    if (!dualbootSelect(other)) {
       ms_web.send(500, "text/plain; charset=utf-8", "Keine gültige zweite Firmware gefunden | No valid second firmware found");
       return;
     }
@@ -627,7 +627,7 @@ static void msSetupWeb() {
   ms_web.on("/dualboot", HTTP_POST, []() {
     if (!msAuthorized()) return;
     const esp_partition_t* other = dualbootOtherSlot();
-    if (other == NULL || esp_ota_set_boot_partition(other) != ESP_OK) { ms_web.send(500, "text/plain; charset=utf-8", "Keine gültige zweite Firmware gefunden | No valid second firmware found"); return; }
+    if (!dualbootSelect(other)) { ms_web.send(500, "text/plain; charset=utf-8", "Keine gültige zweite Firmware gefunden | No valid second firmware found"); return; }
     ms_web.send(200, "text/plain", "Wechsle zu Meshtastic ... | Switching to Meshtastic ...");
     ms_restart_at = millis() + 1500;
   });
@@ -666,7 +666,7 @@ static void msSetupWeb() {
       String msg = String("Meshtastic ") + ms_ota.version + " (" + String((unsigned)(ms_ota.written / 1024)) + " KB)";
       String en = msg + " written.";
       msg += " geschrieben.";
-      if (ms_web.arg("switch") == "1" && esp_ota_set_boot_partition(ms_ota.part) == ESP_OK) {
+      if (ms_web.arg("switch") == "1" && dualbootSelect(ms_ota.part)) {
         msg += " Wechsle jetzt zu Meshtastic ...";
         en += " Switching to Meshtastic ...";
         ms_restart_at = millis() + 1500;
@@ -836,7 +836,11 @@ static void meshstationBegin() {
   Serial.printf("Mesh-Station: verbinde mit WLAN \"%s\"\n", ms_ssid);
 }
 
+// Nach einem Wechsel laeuft diese Firmware erst auf Probe (siehe DualBoot.h)
+DUALBOOT_DEFER_CONFIRM
+
 static void meshstationLoop() {
+  dualbootLoopAlive();
   if (ms_restart_at && (int32_t)(millis() - ms_restart_at) >= 0) {
     delay(100);
     esp_restart();

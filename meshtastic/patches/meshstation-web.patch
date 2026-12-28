@@ -1,5 +1,5 @@
 diff --git a/src/mesh/http/ContentHandler.cpp b/src/mesh/http/ContentHandler.cpp
-index 7f9fbc405..7a7f43729 100644
+index 7f9fbc405..e6fc3169d 100644
 --- a/src/mesh/http/ContentHandler.cpp
 +++ b/src/mesh/http/ContentHandler.cpp
 @@ -3,7 +3,24 @@
@@ -206,7 +206,7 @@ index 7f9fbc405..7a7f43729 100644
 +    res->setHeader("Access-Control-Allow-Origin", "*");
 +#if __has_include("DualBoot.h")
 +    const esp_partition_t *other = dualbootOtherSlot();
-+    if (other == NULL || esp_ota_set_boot_partition(other) != ESP_OK) {
++    if (!dualbootSelect(other)) {
 +        res->setStatusCode(500);
 +        res->print("Keine gültige zweite Firmware gefunden | No valid second firmware found");
 +        return;
@@ -358,7 +358,7 @@ index 7f9fbc405..7a7f43729 100644
 +    LOG_INFO("Dual-Boot: MeshCore %s geschrieben (%u Bytes)", ota->version, (unsigned)ota->written);
 +    std::string sw;
 +    bool switched = false;
-+    if (req->getParams()->getQueryParameter("switch", sw) && sw == "1" && esp_ota_set_boot_partition(ota->part) == ESP_OK) {
++    if (req->getParams()->getQueryParameter("switch", sw) && sw == "1" && dualbootSelect(ota->part)) {
 +        switched = true;
 +        rebootAtMsec = millis() + 2000;
 +    }

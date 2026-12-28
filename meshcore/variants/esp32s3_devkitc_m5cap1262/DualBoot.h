@@ -18,6 +18,7 @@
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <esp_app_format.h>
+#include <esp_system.h>
 #include <string.h>
 
 #ifndef DUALBOOT_BUTTON_PIN
@@ -62,11 +63,111 @@ static inline const esp_partition_t *dualbootOtherSlot()
     return other;
 }
 
+// ------------------------------------------------------------------ Schutz nach dem Wechsel
+// Eine frisch aktivierte Firmware laeuft zuerst auf Probe (Bootloader-Rollback, ESP_OTA_IMG_PENDING_VERIFY).
+// Laeuft ihre Hauptschleife nach DUALBOOT_TRIAL_MS noch, wird sie bestaetigt. Bei Absturz, Watchdog, Reset oder
+// Stromausfall vorher startet der Bootloader wieder die andere Firmware. Haengt sie ohne Absturz, springt die
+// Station nach DUALBOOT_HANG_MS selbst zurueck. Gewollte Neustarts (esp_restart, Umschalten, Upload) bestaetigen.
+// Voraussetzung: Die Firmware definiert verifyRollbackLater() (DUALBOOT_DEFER_CONFIRM in genau einer .cpp) und ruft
+// dualbootLoopAlive() regelmaessig aus der Hauptschleife auf. Ohne das bestaetigt Arduino sofort beim Start.
+#ifndef DUALBOOT_TRIAL_MS
+#define DUALBOOT_TRIAL_MS 60000
+#endif
+#ifndef DUALBOOT_HANG_MS
+#define DUALBOOT_HANG_MS 180000
+#endif
+#define DUALBOOT_DEFER_CONFIRM                                                                                                   \
+    extern "C" bool verifyRollbackLater()                                                                                        \
+    {                                                                                                                            \
+        return true;                                                                                                             \
+    }
+
+struct DualbootGuard {
+    volatile bool pending = false;    // laufende Firmware ist noch auf Probe
+    volatile uint32_t aliveAt = 0;    // millis() des letzten Durchlaufs der Hauptschleife, 0 = noch keiner
+};
+
+// inline (nicht static): alle Quelldateien teilen sich denselben Zustand
+inline DualbootGuard &dualbootGuard()
+{
+    static DualbootGuard g;
+    return g;
+}
+
+static inline bool dualbootSlotState(const esp_partition_t *p, esp_ota_img_states_t &st)
+{
+    return p != NULL && esp_ota_get_state_partition(p, &st) == ESP_OK;
+}
+
+inline void dualbootConfirm()
+{
+    DualbootGuard &g = dualbootGuard();
+    if (g.pending && esp_ota_mark_app_valid_cancel_rollback() == ESP_OK)
+        g.pending = false;
+}
+
+static inline void dualbootLoopAlive()
+{
+    dualbootGuard().aliveAt = millis() | 1;
+}
+
+// Entscheidung des Waechters, ohne Hardware testbar: 1 = bestaetigen, -1 = zurueckspringen, 0 = weiter warten
+static inline int dualbootVerdict(uint32_t now, uint32_t aliveAt)
+{
+    bool alive = aliveAt != 0 && (int32_t)(now - aliveAt) < 10000;
+    if (alive && now >= DUALBOOT_TRIAL_MS)
+        return 1;
+    return now >= DUALBOOT_HANG_MS ? -1 : 0;
+}
+
+// Laeuft nur bei gewolltem esp_restart(), nicht bei Absturz oder Watchdog
+inline void dualbootOnRestart()
+{
+    if (dualbootGuard().aliveAt != 0)
+        dualbootConfirm();
+}
+
+inline void dualbootGuardTask(void *)
+{
+    DualbootGuard &g = dualbootGuard();
+    while (g.pending) {
+        delay(1000);
+        int v = dualbootVerdict(millis(), g.aliveAt);
+        if (v > 0) {
+            dualbootConfirm();
+        } else if (v < 0 && g.pending) {
+            g.pending = false; // damit dualbootOnRestart() nicht doch noch bestaetigt
+            esp_ota_mark_app_invalid_rollback_and_reboot(); // kehrt nur zurueck, wenn es keine andere Firmware gibt
+        }
+    }
+    vTaskDelete(NULL);
+}
+
+static inline void dualbootGuardBegin()
+{
+    esp_ota_img_states_t st;
+    if (!dualbootSlotState(esp_ota_get_running_partition(), st) || st != ESP_OTA_IMG_PENDING_VERIFY)
+        return;
+    dualbootGuard().pending = true;
+    esp_register_shutdown_handler(dualbootOnRestart);
+    if (xTaskCreate(dualbootGuardTask, "dbguard", 6144, NULL, 5, NULL) != pdPASS)
+        dualbootConfirm(); // ohne Waechter lieber bestaetigen als beim naechsten Reset ungewollt wechseln
+}
+
+// Andere Firmware fuer den naechsten Start waehlen. Wer bewusst umschaltet, will die laufende behalten: bestaetigen.
+static inline bool dualbootSelect(const esp_partition_t *other)
+{
+    if (other == NULL)
+        return false;
+    dualbootConfirm();
+    return esp_ota_set_boot_partition(other) == ESP_OK;
+}
+
 // Setzt den anderen Slot als Boot-Partition und startet neu. Kehrt nur bei Fehler zurueck.
 static inline bool dualbootSwitchNow()
 {
     const esp_partition_t *other = dualbootOtherSlot();
-    if (other == NULL || esp_ota_set_boot_partition(other) != ESP_OK)
+    if (!dualbootSelect(other))
         return false;
     dualbootLed(40, 0, 40);
     delay(300);
@@ -134,6 +235,7 @@ static inline bool dualbootOtaStart(DualbootOta &o, bool wantMeshtastic)
         snprintf(o.err, sizeof(o.err), "Kein zweiter Firmware-Slot | No second firmware slot");
         return false;
     }
+    dualbootConfirm(); // auf Probe wuerde esp_ota_begin() ablehnen; ein laufender Upload zeigt, dass alles geht
     esp_err_t e = esp_ota_begin(o.part, OTA_WITH_SEQUENTIAL_WRITES, &o.handle);
     if (e != ESP_OK) {
         snprintf(o.err, sizeof(o.err), "esp_ota_begin: %s", esp_err_to_name(e));
@@ -213,18 +315,23 @@ static inline void dualbootInfoJson(char *out, size_t n)
     esp_app_desc_t r, o;
     bool hasR = esp_ota_get_partition_description(running, &r) == ESP_OK;
     bool hasO = other && other != running && esp_ota_get_partition_description(other, &o) == ESP_OK;
-    int len = snprintf(out, n, "{\"running\":{\"slot\":\"%s\",\"fw\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\"}",
+    // failed: letzter Start dieser Firmware wurde nicht bestaetigt, die Station ist zurueckgesprungen
+    esp_ota_img_states_t st;
+    bool failed = hasO && dualbootSlotState(other, st) && (st == ESP_OTA_IMG_ABORTED || st == ESP_OTA_IMG_INVALID);
+    int len = snprintf(out, n, "{\"running\":{\"slot\":\"%s\",\"fw\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\",\"trial\":%s}",
                        running->label, hasR && dualbootImageIsMeshtastic(r) ? "Meshtastic" : "MeshCore",
-                       hasR ? r.version : "", hasR ? r.date : "", hasR ? r.time : "");
+                       hasR ? r.version : "", hasR ? r.date : "", hasR ? r.time : "", dualbootGuard().pending ? "true" : "false");
     if (hasO)
-        snprintf(out + len, n - len, ",\"other\":{\"slot\":\"%s\",\"fw\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\"}}",
-                 other->label, dualbootImageIsMeshtastic(o) ? "Meshtastic" : "MeshCore", o.version, o.date, o.time);
+        snprintf(out + len, n - len, ",\"other\":{\"slot\":\"%s\",\"fw\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\",\"failed\":%s}}",
+                 other->label, dualbootImageIsMeshtastic(o) ? "Meshtastic" : "MeshCore", o.version, o.date, o.time,
+                 failed ? "true" : "false");
     else
         snprintf(out + len, n - len, ",\"other\":null}");
 }
 
 static inline void dualbootStartupCheck()
 {
+    dualbootGuardBegin();
     pinMode(DUALBOOT_BUTTON_PIN, INPUT_PULLUP);
     dualbootLed(0, 0, 40);
 
