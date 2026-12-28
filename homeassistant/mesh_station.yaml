@@ -88,14 +88,12 @@ rest:
         icon: mdi:chart-bell-curve
         state_class: measurement
         unit_of_measurement: "%"
-        suggested_display_precision: 2
         value_template: "{{ value_json.stats.channel_util if value_json.stats is defined else 0 }}"
       - name: "Mesh-Station eigene Sendezeit"
         unique_id: mesh_station_air_util_tx
         icon: mdi:upload-network
         state_class: measurement
         unit_of_measurement: "%"
-        suggested_display_precision: 2
         value_template: "{{ value_json.stats.air_util_tx if value_json.stats is defined else 0 }}"
       - name: "Mesh-Station Nachrichten gespeichert"
         unique_id: mesh_station_stored
